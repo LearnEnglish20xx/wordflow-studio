@@ -1,0 +1,628 @@
+<script>
+  // =========================================================
+  // app_admin.html — หน้าจัดการคำศัพท์, ตัดคำซ้ำ, Gemini Key, AI Auto-Discover, word_requests & Log
+  // =========================================================
+  let admPendingRows = [];
+  let admDeleteTimer = null, admDeleteConfirming = false;
+  let admCleanTimer = null, admCleanConfirming = false;
+
+  const AdminApi = {
+    overview: () => callApi('adminGetOverviewWeb', appState.token),
+    saveWord: (payload) => callApi('adminSaveWordWeb', appState.token, payload),
+    deleteWord: (wid) => callApi('adminDeleteWordWeb', appState.token, wid),
+    bulkImport: (rows, opts) => callApi('adminBulkImportWeb', appState.token, rows, opts),
+    scanDups: (matchBy) => callApi('adminScanDuplicatesWeb', appState.token, matchBy),
+    cleanDups: (matchBy) => callApi('adminCleanDuplicatesWeb', appState.token, matchBy),
+    getGeminiStatus: () => callApi('adminGetGeminiKeyStatusWeb', appState.token),
+    saveGeminiKey: (apiKey) => callApi('adminSaveGeminiKeyWeb', appState.token, apiKey),
+    autoDiscover: (opts) => callApi('adminAutoDiscoverVocabWeb', appState.token, opts),
+    getAutoLogs: (limit) => callApi('adminGetAutoLogsWeb', appState.token, limit || 30),
+    listWordRequests: () => callApi('adminListWordRequestsWeb', appState.token),
+    processWordRequests: (maxBatch) => callApi('adminProcessWordRequestsWeb', appState.token, maxBatch || 10),
+    deleteWordRequest: (requestId) => callApi('adminDeleteWordRequestWeb', appState.token, requestId)
+  };
+
+  function normalizeDupKeyClient(word, pos, matchBy) {
+    const w = String(word || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    if (matchBy === 'word_pos') {
+      const p = String(pos || '').trim().toLowerCase().replace(/\s+/g, '');
+      return w + '||' + p;
+    }
+    return w;
+  }
+
+  function parseCSVLineAdmin(line, delim) {
+    const out = []; let cur = '', inQ = false;
+    for (let i = 0; i < line.length; i++) {
+      const c = line[i];
+      if (c === '"') { if (inQ && line[i + 1] === '"') { cur += '"'; i++; } else inQ = !inQ; }
+      else if (c === delim && !inQ) { out.push(cur.trim()); cur = ''; }
+      else cur += c;
+    }
+    out.push(cur.trim());
+    return out;
+  }
+
+  async function refreshGeminiKeyStatus_() {
+    const el = document.getElementById('admGeminiStatus');
+    if (!el || !isAdmin()) return;
+    try {
+      const st = await AdminApi.getGeminiStatus();
+      el.textContent = st && st.configured
+        ? `สถานะ: ตั้งค่าแล้ว (${st.masked})`
+        : 'สถานะ: ยังไม่ได้ตั้งค่าคีย์';
+    } catch (_) {
+      el.textContent = 'สถานะ: ตรวจสอบไม่ได้';
+    }
+  }
+
+  async function admLoadWordRequests_(showToast) {
+    const tbody = document.getElementById('admWordRequestsBody');
+    if (!tbody || !isAdmin()) return;
+    tbody.innerHTML = '<tr><td colspan="6" class="text-xs text-muted center">กำลังโหลดคิวคำขอ...</td></tr>';
+
+    try {
+      const res = await AdminApi.listWordRequests();
+      const items = (res && Array.isArray(res.items)) ? res.items : (Array.isArray(res) ? res : []);
+      if (!items.length) {
+        tbody.innerHTML = '<tr><td colspan="6" class="text-xs text-muted center">ยังไม่มีคำขอในชีต word_requests</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = items.map((r) => {
+        const reqId = r.request_id || r.requestId || '';
+        const word = r.word_raw || r.word || '-';
+        const lvl = r.level_hint || r.levelHint || '-';
+        const by = r.requested_by || r.requestedBy || 'guest';
+        const st = String(r.status || 'pending').toLowerCase();
+        const note = r.ai_note || r.aiNote || '-';
+        const stText =
+          st === 'added' ? '✅ เพิ่มแล้ว' :
+          st === 'duplicate' ? '♻️ ซ้ำ' :
+          st === 'rejected' ? '⛔ ไม่ผ่าน' : '⏳ รอ AI';
+        const stColor =
+          st === 'added' ? 'var(--emerald)' :
+          st === 'rejected' ? 'var(--rose)' :
+          st === 'duplicate' ? 'var(--amber)' : 'var(--primary)';
+
+        return `
+          <tr>
+            <td><strong>${esc(word)}</strong></td>
+            <td>${esc(lvl)}</td>
+            <td>${esc(by)}</td>
+            <td style="font-weight:700;color:${stColor};">${esc(stText)}</td>
+            <td class="text-xs">${esc(note)}</td>
+            <td>${reqId ? `<button type="button" class="btn btn-rose btn-sm" data-adm-del-req="${esc(reqId)}">ลบ</button>` : '-'}</td>
+          </tr>`;
+      }).join('');
+
+      if (showToast) toast(`โหลดคิวคำขอแล้ว ${items.length} รายการ`);
+    } catch (err) {
+      if (!handleAuthError(err)) {
+        tbody.innerHTML = `<tr><td colspan="6" class="text-xs" style="color:var(--rose);">โหลดไม่สำเร็จ: ${esc(err.message || err)}</td></tr>`;
+        if (showToast) toast('⚠️ ' + (err.message || err));
+      }
+    }
+  }
+
+  function openAutoLogDetail_(idx) {
+    const row = (window.__admAutoLogs || [])[idx];
+    if (!row) return;
+    const d = row.details || {};
+    const sec = (title, list, renderItem) => {
+      if (!Array.isArray(list) || !list.length) {
+        return `<div class="text-xs text-muted mb-2">${esc(title)}: ไม่มีรายการ</div>`;
+      }
+      return `<div class="mb-3"><strong>${esc(title)} (${list.length})</strong><ul style="margin:6px 0 0;padding-left:18px;">${list.map(renderItem).join('')}</ul></div>`;
+    };
+
+    document.getElementById('aldmTitle').textContent = `Log • ${row.timestamp} (${row.level || '-'})`;
+    document.getElementById('aldmBody').innerHTML =
+      `<div class="text-xs text-muted mb-3">สถานะ: <strong>${esc(row.status)}</strong> — ${esc(row.note || '')}</div>` +
+      sec('คำศัพท์ใหม่ที่เพิ่ม', d.newWords, (x) => `<li><strong>${esc(x.word)}</strong> (${esc(x.pos || '')}) — ${esc(x.th || '')}</li>`) +
+      sec('คำที่เติมประโยคตัวอย่าง', d.filledWords, (x) => `<li><strong>${esc(x.word)}</strong>: ${esc(x.ex || '')}</li>`) +
+      sec('ข้อสอบใหม่ใน quiz_bank', d.quizQuestions, (x) => `<li><strong>${esc(x.word)}</strong> — ${esc(x.prompt || '')}</li>`);
+
+    document.getElementById('autoLogDetailModal').classList.add('open');
+  }
+
+  function closeAutoLogDetail_() {
+    const modal = document.getElementById('autoLogDetailModal');
+    if (modal) modal.classList.remove('open');
+  }
+
+  async function renderAutoLogsPanel_() {
+    const tbody = document.getElementById('admAutoLogBody');
+    if (!tbody || !isAdmin()) return;
+    tbody.innerHTML = '<tr><td colspan="7" class="text-xs text-muted center">กำลังโหลด Log...</td></tr>';
+    try {
+      const res = await AdminApi.getAutoLogs(30);
+      const logs = (res && res.logs) || [];
+      window.__admAutoLogs = logs;
+      if (!logs.length) {
+        tbody.innerHTML = '<tr><td colspan="7" class="text-xs text-muted center">ยังไม่มีบันทึกใน auto_log</td></tr>';
+        return;
+      }
+      tbody.innerHTML = logs.map((row, idx) => {
+        const stColor = row.status === 'OK' ? 'var(--emerald)' : (row.status === 'ERROR' ? 'var(--rose)' : 'var(--amber)');
+        const lvl = row.level || '-';
+        const lvlBadge = LEVELS.includes(lvl)
+          ? `<span class="badge cefr-${esc(lvl)}">${esc(lvl)}</span>`
+          : `<span class="badge">${esc(lvl)}</span>`;
+        return `<tr>
+          <td class="text-xs">${esc(row.timestamp)}</td>
+          <td>${lvlBadge}</td>
+          <td>+${Number(row.addedVocab || 0)}</td>
+          <td>+${Number(row.filledExamples || 0)}</td>
+          <td>+${Number(row.addedQuiz || 0)}</td>
+          <td style="font-weight:700;color:${stColor};">${esc(row.status)}</td>
+          <td>
+            <div class="flex-gap" style="align-items:center;flex-wrap:wrap;">
+              <span class="text-xs">${esc(row.note)}</span>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="openAutoLogDetail_(${idx})">ดูรายการ</button>
+            </div>
+          </td>
+        </tr>`;
+      }).join('');
+    } catch (err) {
+      if (!handleAuthError(err)) {
+        tbody.innerHTML = `<tr><td colspan="7" class="text-xs" style="color:var(--rose);">โหลด Log ไม่สำเร็จ: ${esc(err.message)}</td></tr>`;
+      }
+    }
+  }
+
+  async function renderAdminPanel() {
+    if (!isAdmin()) return;
+    try {
+      const info = await AdminApi.overview();
+      document.getElementById('admTotalVocab').textContent = String(info.totalVocab || 0);
+      document.getElementById('admTotalUsers').textContent = String(info.totalUsers || 0);
+      document.getElementById('admDupCount').textContent = String(info.dupWords || 0);
+      document.getElementById('admLevelBreakdown').innerHTML = LEVELS.map((lvl) =>
+        `<span class="badge cefr-${lvl}" style="font-size:12.5px;padding:4px 10px;">${lvl}: ${(info.byLevel && info.byLevel[lvl]) || 0} คำ</span>`
+      ).join('');
+    } catch (err) {
+      if (!handleAuthError(err)) toast('⚠️ โหลดข้อมูลแอดมินไม่สำเร็จ: ' + err.message);
+    }
+    await admLoadWordRequests_(false);
+    await refreshGeminiKeyStatus_();
+    await renderAutoLogsPanel_();
+  }
+
+  // ---------- เพิ่ม / แก้ไข / ลบ ทีละ 1 คำ ----------
+  function resetAdmDeleteBtn() {
+    admDeleteConfirming = false;
+    clearTimeout(admDeleteTimer);
+    document.getElementById('awmDeleteBtn').textContent = '🗑️ ลบคำนี้';
+  }
+
+  function openAdminWordModal(wordId) {
+    if (!isAdmin()) return;
+    resetAdmDeleteBtn();
+    const delBtn = document.getElementById('awmDeleteBtn');
+
+    if (wordId) {
+      const v = appState.vocab.find((x) => x.id === wordId);
+      if (!v) return;
+      document.getElementById('awmTitle').textContent = 'แก้ไขคำศัพท์ (Admin)';
+      document.getElementById('awmId').value = v.id;
+      document.getElementById('awmWord').value = v.word;
+      document.getElementById('awmTh').value = v.th;
+      document.getElementById('awmPos').value = v.pos || '';
+      document.getElementById('awmLevel').value = v.level || 'A1';
+      document.getElementById('awmRead').value = v.thaiRead || '';
+      document.getElementById('awmIpa').value = v.ipa || '';
+      document.getElementById('awmEx').value = v.example || '';
+      document.getElementById('awmExTh').value = v.exampleTh || '';
+      delBtn.style.display = 'inline-flex';
+    } else {
+      document.getElementById('awmTitle').textContent = 'เพิ่มคำศัพท์ใหม่ (Admin)';
+      document.getElementById('awmForm').reset();
+      document.getElementById('awmId').value = '';
+      delBtn.style.display = 'none';
+    }
+    document.getElementById('adminWordModal').classList.add('open');
+  }
+
+  function closeAdminWordModal() {
+    resetAdmDeleteBtn();
+    document.getElementById('adminWordModal').classList.remove('open');
+  }
+
+  // ---------- ตรวจสอบและตัดคำซ้ำก่อนนำเข้าจำนวนมาก ----------
+  function previewAdminImport() {
+    const raw = document.getElementById('admImportBox').value.trim();
+    if (!raw) { toast('กรุณาวางรายการคำศัพท์ก่อนครับ'); return; }
+
+    const defaultLvl = document.getElementById('admImportDefaultLvl').value || 'B1';
+    const matchBy = document.getElementById('admImportMatchBy').value;
+    const mode = document.getElementById('admImportMode').value;
+
+    const parsedRows = [];
+    let invalid = 0;
+
+    try {
+      if (raw.startsWith('[') || raw.startsWith('{')) {
+        const obj = JSON.parse(raw);
+        const arr = Array.isArray(obj) ? obj : (Array.isArray(obj.vocab) ? obj.vocab : [obj]);
+        arr.forEach((item) => {
+          if (Array.isArray(item)) {
+            if (!item[0] || !item[2]) { invalid++; return; }
+            parsedRows.push({
+              word: String(item[0]).trim(), pos: String(item[1] || 'n.').trim(), th: String(item[2]).trim(),
+              thaiRead: String(item[3] || '').trim(), ipa: String(item[4] || '').trim(),
+              level: String(item[5] || defaultLvl).trim().toUpperCase(),
+              example: String(item[6] || '').trim(), exampleTh: String(item[7] || '').trim()
+            });
+          } else if (item && item.word && (item.th || item.meaning)) {
+            parsedRows.push({
+              word: String(item.word).trim(), pos: String(item.pos || 'n.').trim(), th: String(item.th || item.meaning).trim(),
+              thaiRead: String(item.thaiRead || item.read || '').trim(), ipa: String(item.ipa || '').trim(),
+              level: String(item.level || defaultLvl).trim().toUpperCase(),
+              example: String(item.example || item.ex || '').trim(), exampleTh: String(item.exampleTh || item.ex_th || '').trim()
+            });
+          } else {
+            invalid++;
+          }
+        });
+      } else {
+        raw.split(/\r?\n/).forEach((line) => {
+          const t = line.trim();
+          if (!t) return;
+          const delim = t.includes('|') ? '|' : (t.includes('\t') ? '\t' : ',');
+          const p = (delim === ',') ? parseCSVLineAdmin(t, ',') : t.split(delim).map((s) => s.trim());
+          if (p[0] && p[0].toLowerCase() === 'word') return;
+          if (p.length < 3 || !p[0] || !p[2]) { invalid++; return; }
+          const rawLvl = (p[5] || '').toUpperCase();
+          const lvl = LEVELS.includes(rawLvl) ? rawLvl : defaultLvl;
+          parsedRows.push({
+            word: p[0], pos: p[1] || 'n.', th: p[2],
+            thaiRead: p[3] || '', ipa: p[4] || '', level: lvl,
+            example: p[6] || '', exampleTh: p[7] || ''
+          });
+        });
+      }
+    } catch (err) {
+      toast('รูปแบบข้อมูลไม่ถูกต้อง: ' + err.message);
+      return;
+    }
+
+    const existingKeys = new Set(appState.vocab.map((v) => normalizeDupKeyClient(v.word, v.pos, matchBy)));
+    const seenInBatch = new Set();
+    const cleaned = [];
+    const sampleDups = [];
+    let fresh = 0, dupExist = 0, dupBatch = 0;
+
+    parsedRows.forEach((r) => {
+      const k = normalizeDupKeyClient(r.word, r.pos, matchBy);
+      if (seenInBatch.has(k)) {
+        dupBatch++;
+        if (sampleDups.length < 10) sampleDups.push(`${r.word} (ซ้ำในชุดที่วาง)`);
+        return;
+      }
+      seenInBatch.add(k);
+
+      if (existingKeys.has(k)) {
+        dupExist++;
+        if (mode === 'update') {
+          cleaned.push(r);
+        } else if (sampleDups.length < 10) {
+          sampleDups.push(`${r.word} (มีในฐานข้อมูลแล้ว)`);
+        }
+        return;
+      }
+      fresh++;
+      cleaned.push(r);
+    });
+
+    admPendingRows = cleaned;
+    document.getElementById('admCommitBtn').disabled = cleaned.length === 0;
+
+    const tbl = cleaned.slice(0, 6).map((r) =>
+      `<tr><td><strong>${esc(r.word)}</strong></td><td>${esc(r.pos)}</td><td>${esc(r.th)}</td><td>${esc(r.thaiRead)}</td><td>${esc(r.level)}</td></tr>`
+    ).join('');
+
+    document.getElementById('admImportPreview').innerHTML = `
+      <div class="card card-sm" style="background:var(--bg-surface-2);">
+        <div class="flex-gap text-sm">
+          <span><strong>คำใหม่:</strong> <span style="color:var(--emerald)">${fresh}</span></span>
+          <span>• <strong>ซ้ำในฐานข้อมูล:</strong> <span style="color:var(--amber)">${dupExist}</span> ${mode === 'update' ? '(จะอัปเดตทับ)' : '(ตัดทิ้ง)'}</span>
+          <span>• <strong>ซ้ำกันเองในชุดที่วาง:</strong> <span style="color:var(--amber)">${dupBatch}</span> (ตัดทิ้ง)</span>
+          <span>• <strong>ไม่ครบ/ผิดรูป:</strong> <span style="color:var(--rose)">${invalid}</span></span>
+        </div>
+        ${sampleDups.length ? `<div class="text-xs text-muted mt-2">ตัวอย่างที่ถูกตัดซ้ำ: ${esc(sampleDups.join(', '))}</div>` : ''}
+        ${cleaned.length ? `<div class="tbl-wrap"><table><thead><tr><th>word</th><th>pos</th><th>th</th><th>read</th><th>level</th></tr></thead><tbody>${tbl}</tbody></table></div>` : ''}
+      </div>`;
+  }
+
+  async function commitAdminImport() {
+    if (!isAdmin() || !admPendingRows.length) return;
+    const matchBy = document.getElementById('admImportMatchBy').value;
+    const mode = document.getElementById('admImportMode').value;
+    const btn = document.getElementById('admCommitBtn');
+    const progEl = document.getElementById('admImportProgress');
+    btn.disabled = true;
+
+    const CHUNK = 500;
+    let added = 0, updated = 0, dupEx = 0, dupIn = 0;
+
+    try {
+      for (let i = 0; i < admPendingRows.length; i += CHUNK) {
+        const chunk = admPendingRows.slice(i, i + CHUNK);
+        progEl.textContent = `กำลังบันทึก ${Math.min(i + CHUNK, admPendingRows.length)} / ${admPendingRows.length} คำ...`;
+        const res = await AdminApi.bulkImport(chunk, { mode: mode, matchBy: matchBy });
+        added += res.added || 0;
+        updated += res.updated || 0;
+        dupEx += res.dupExisting || 0;
+        dupIn += res.dupInBatch || 0;
+      }
+      admPendingRows = [];
+      progEl.textContent = '';
+      document.getElementById('admImportPreview').innerHTML = '';
+      document.getElementById('admImportBox').value = '';
+      toast(`✅ สำเร็จ: เพิ่ม ${added} คำ, อัปเดต ${updated} คำ (ตัดซ้ำ ${dupEx + dupIn})`);
+      await bootstrapApp(false);
+      await renderAdminPanel();
+    } catch (err) {
+      if (!handleAuthError(err)) toast('⚠️ นำเข้าไม่สำเร็จ: ' + err.message);
+      progEl.textContent = 'ผิดพลาด: ' + err.message;
+      btn.disabled = false;
+    }
+  }
+
+  // ---------- Bindings ----------
+  document.getElementById('admAddWordBtn').onclick = () => openAdminWordModal('');
+  document.getElementById('awmCloseBtn').onclick = closeAdminWordModal;
+  document.getElementById('awmCancelBtn').onclick = closeAdminWordModal;
+  document.getElementById('adminWordModal').onclick = (e) => { if (e.target.id === 'adminWordModal') closeAdminWordModal(); };
+
+  const aldmCloseBtn = document.getElementById('aldmCloseBtn');
+  const aldmModal = document.getElementById('autoLogDetailModal');
+  if (aldmCloseBtn) aldmCloseBtn.onclick = closeAutoLogDetail_;
+  if (aldmModal) aldmModal.onclick = (e) => { if (e.target.id === 'autoLogDetailModal') closeAutoLogDetail_(); };
+
+  const wvEditBtn = document.getElementById('wvEditBtn');
+  if (wvEditBtn) {
+    wvEditBtn.onclick = () => {
+      document.getElementById('wordViewModal').classList.remove('open');
+      openAdminWordModal(viewingWordId);
+    };
+  }
+
+  const admRefreshReqBtn = document.getElementById('admRefreshReqBtn');
+  if (admRefreshReqBtn) admRefreshReqBtn.onclick = () => admLoadWordRequests_(true);
+
+  const admProcessReqBtn = document.getElementById('admProcessReqBtn');
+  if (admProcessReqBtn) {
+    admProcessReqBtn.onclick = async () => {
+      if (!isAdmin()) return;
+      admProcessReqBtn.disabled = true;
+      admProcessReqBtn.textContent = '🤖 กำลังให้ AI ประมวลผล...';
+      try {
+        const res = await AdminApi.processWordRequests(10);
+        const info = (res && res.result) ? res.result : (res || {});
+        toast(`✅ ประมวลผล ${info.processed || 0} คำ • เพิ่มเข้าคลัง ${info.added || 0} คำ`);
+        await bootstrapApp(false);
+        await renderAdminPanel();
+      } catch (err) {
+        if (!handleAuthError(err)) toast('⚠️ ' + (err.message || err));
+      } finally {
+        admProcessReqBtn.disabled = false;
+        admProcessReqBtn.textContent = '🤖 ให้ AI ประมวลผลคำขอ';
+      }
+    };
+  }
+
+  document.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-adm-del-req]');
+    if (!btn || !isAdmin()) return;
+    e.stopPropagation();
+    const requestId = btn.dataset.admDelReq;
+    if (!requestId) return;
+
+    btn.disabled = true;
+    try {
+      const res = await AdminApi.deleteWordRequest(requestId);
+      if (res && res.ok === false) {
+        toast('⚠️ ' + (res.message || 'ลบไม่สำเร็จ'));
+        btn.disabled = false;
+        return;
+      }
+      toast('🗑️ ลบคำขอออกจากคิวแล้ว');
+      await admLoadWordRequests_(false);
+    } catch (err) {
+      if (!handleAuthError(err)) toast('⚠️ ' + (err.message || err));
+      btn.disabled = false;
+    }
+  });
+
+  document.getElementById('awmForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById('awmSaveBtn');
+    const payload = {
+      id: document.getElementById('awmId').value.trim(),
+      word: document.getElementById('awmWord').value.trim(),
+      th: document.getElementById('awmTh').value.trim(),
+      pos: document.getElementById('awmPos').value.trim() || 'n.',
+      level: document.getElementById('awmLevel').value,
+      thaiRead: document.getElementById('awmRead').value.trim(),
+      ipa: document.getElementById('awmIpa').value.trim(),
+      example: document.getElementById('awmEx').value.trim(),
+      exampleTh: document.getElementById('awmExTh').value.trim(),
+      matchBy: document.getElementById('admImportMatchBy').value
+    };
+    btn.disabled = true; btn.textContent = 'กำลังบันทึก...';
+    try {
+      const res = await AdminApi.saveWord(payload);
+      if (res && res.duplicate) {
+        toast('⚠️ ' + res.message);
+        return;
+      }
+      toast(res.action === 'updated' ? '✅ แก้ไขคำศัพท์เรียบร้อย' : '🎉 เพิ่มคำศัพท์ใหม่เรียบร้อย');
+      closeAdminWordModal();
+      await bootstrapApp(false);
+      if (activeTab === 'admin') await renderAdminPanel();
+    } catch (err) {
+      if (!handleAuthError(err)) toast('⚠️ ' + err.message);
+    } finally {
+      btn.disabled = false; btn.textContent = '💾 บันทึก';
+    }
+  };
+
+  document.getElementById('awmDeleteBtn').onclick = async () => {
+    const id = document.getElementById('awmId').value.trim();
+    if (!id) return;
+    const btn = document.getElementById('awmDeleteBtn');
+    if (!admDeleteConfirming) {
+      admDeleteConfirming = true;
+      btn.textContent = 'กดซ้ำเพื่อยืนยันลบ?';
+      admDeleteTimer = setTimeout(resetAdmDeleteBtn, 3000);
+      return;
+    }
+    resetAdmDeleteBtn();
+    btn.disabled = true;
+    try {
+      await AdminApi.deleteWord(id);
+      toast('🗑️ ลบคำศัพท์ออกจากระบบแล้ว');
+      closeAdminWordModal();
+      await bootstrapApp(false);
+      if (activeTab === 'admin') await renderAdminPanel();
+    } catch (err) {
+      if (!handleAuthError(err)) toast('⚠️ ' + err.message);
+    } finally {
+      btn.disabled = false;
+    }
+  };
+
+  // Gemini API Key Settings
+  const admToggleKeyBtn = document.getElementById('admToggleGeminiKeyBtn');
+  const admSaveKeyBtn = document.getElementById('admSaveGeminiKeyBtn');
+  const admKeyInput = document.getElementById('admGeminiKeyInput');
+  if (admToggleKeyBtn && admKeyInput) {
+    admToggleKeyBtn.onclick = () => {
+      admKeyInput.type = admKeyInput.type === 'password' ? 'text' : 'password';
+    };
+  }
+  if (admSaveKeyBtn && admKeyInput) {
+    admSaveKeyBtn.onclick = async () => {
+      if (!isAdmin()) return;
+      const apiKey = admKeyInput.value.trim();
+      if (!apiKey) { toast('กรุณากรอก Gemini API Key'); return; }
+      admSaveKeyBtn.disabled = true;
+      try {
+        const res = await AdminApi.saveGeminiKey(apiKey);
+        admKeyInput.value = '';
+        toast(`✅ บันทึกคีย์แล้ว (${res.masked})`);
+        await refreshGeminiKeyStatus_();
+      } catch (err) {
+        if (!handleAuthError(err)) toast('⚠️ ' + err.message);
+      } finally {
+        admSaveKeyBtn.disabled = false;
+      }
+    };
+  }
+
+  // AI Auto-Discover Vocab
+  const admAutoBtn = document.getElementById('admAutoDiscoverBtn');
+  if (admAutoBtn) {
+    admAutoBtn.onclick = async () => {
+      if (!isAdmin()) return;
+      const statusEl = document.getElementById('admAutoStatus');
+      const payload = {
+        level: document.getElementById('admAutoLevel').value,
+        count: Number(document.getElementById('admAutoCount').value) || 20,
+        topic: document.getElementById('admAutoTopic').value.trim(),
+        matchBy: document.getElementById('admImportMatchBy') ? document.getElementById('admImportMatchBy').value : 'word'
+      };
+      admAutoBtn.disabled = true;
+      if (statusEl) statusEl.textContent = 'กำลังค้นหาและตัดคำซ้ำ...';
+      try {
+        const res = await AdminApi.autoDiscover(payload);
+        toast(`✨ เพิ่มคำใหม่แล้ว ${res.added} คำ (ตัดซ้ำ ${res.skippedDup})`);
+        if (statusEl) statusEl.textContent = `ล่าสุด: เพิ่ม ${res.added} คำ (${res.level})`;
+        await bootstrapApp(false);
+        await renderAdminPanel();
+      } catch (err) {
+        if (!handleAuthError(err)) toast('⚠️ ' + err.message);
+        if (statusEl) statusEl.textContent = 'ผิดพลาด: ' + err.message;
+      } finally {
+        admAutoBtn.disabled = false;
+      }
+    };
+  }
+
+  // Refresh Auto Curator Log
+  const admRefreshLogsBtn = document.getElementById('admRefreshLogsBtn');
+  if (admRefreshLogsBtn) {
+    admRefreshLogsBtn.onclick = renderAutoLogsPanel_;
+  }
+
+  document.getElementById('admFillSampleBtn').onclick = () => {
+    document.getElementById('admImportBox').value =
+      'resilient|adj.|ฟื้นตัวเร็ว, อดทน|ริ-ซิล-เยินท์|/rɪˈzɪl.jənt/|C1|She stayed resilient.|เธอยังคงเข้มแข็ง\n' +
+      'Resilient|adj.|ฟื้นตัวเร็ว (ทดสอบซ้ำ)|ริ-ซิล-เยินท์|/rɪˈzɪl.jənt/|C1\n' +
+      'pragmatic|adj.|เน้นปฏิบัติได้จริง|แพร็ก-แม-ทิค|/præɡˈmæt.ɪk/|C1';
+  };
+  document.getElementById('admClearBoxBtn').onclick = () => {
+    document.getElementById('admImportBox').value = '';
+    document.getElementById('admImportPreview').innerHTML = '';
+    document.getElementById('admImportProgress').textContent = '';
+    admPendingRows = [];
+    document.getElementById('admCommitBtn').disabled = true;
+  };
+  document.getElementById('admImportFile').onchange = (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    const r = new FileReader();
+    r.onload = (ev) => { document.getElementById('admImportBox').value = ev.target.result; previewAdminImport(); };
+    r.readAsText(f, 'utf-8');
+  };
+  document.getElementById('admPreviewBtn').onclick = previewAdminImport;
+  document.getElementById('admCommitBtn').onclick = commitAdminImport;
+
+  document.getElementById('admScanDupBtn').onclick = async () => {
+    const rule = document.getElementById('admDupMatchRule').value;
+    const out = document.getElementById('admDupResult');
+    out.innerHTML = '<div class="text-xs text-muted">กำลังสแกน...</div>';
+    try {
+      const res = await AdminApi.scanDups(rule);
+      if (res.extraRows === 0) {
+        out.innerHTML = '<div class="callout callout-ok">ไม่พบคำซ้ำในฐานข้อมูลครับ</div>';
+        return;
+      }
+      const listHtml = res.samples.map((s) => `<li><strong>${esc(s.word)}</strong> (${esc(s.pos)} • ${esc(s.level)}) — ซ้ำ ${s.count} แถว</li>`).join('');
+      out.innerHTML = `<div class="callout">พบ <strong>${res.groups}</strong> คำที่มีซ้ำ (ส่วนเกินทั้งหมด <strong>${res.extraRows}</strong> แถว)<ul style="margin:6px 0 0;padding-left:18px;">${listHtml}</ul></div>`;
+    } catch (err) {
+      if (!handleAuthError(err)) toast('⚠️ ' + err.message);
+    }
+  };
+
+  document.getElementById('admCleanDupBtn').onclick = async () => {
+    const btn = document.getElementById('admCleanDupBtn');
+    if (!admCleanConfirming) {
+      admCleanConfirming = true;
+      btn.textContent = 'กดซ้ำเพื่อยืนยันล้างคำซ้ำ?';
+      admCleanTimer = setTimeout(() => { admCleanConfirming = false; btn.textContent = '🧹 ล้างคำซ้ำ'; }, 3000);
+      return;
+    }
+    admCleanConfirming = false; clearTimeout(admCleanTimer);
+    btn.disabled = true; btn.textContent = 'กำลังล้าง...';
+    try {
+      const rule = document.getElementById('admDupMatchRule').value;
+      const res = await AdminApi.cleanDups(rule);
+      document.getElementById('admDupResult').innerHTML = `<div class="callout callout-ok">ล้างเรียบร้อย: ลบออก <strong>${res.removed}</strong> แถว • คงเหลือ <strong>${res.kept}</strong> คำ • ย้ายประวัติการจำ ${res.remappedProgress} รายการ</div>`;
+      toast(`🧹 ล้างคำซ้ำออก ${res.removed} แถวแล้ว`);
+      await bootstrapApp(false);
+      await renderAdminPanel();
+    } catch (err) {
+      if (!handleAuthError(err)) toast('⚠️ ' + err.message);
+    } finally {
+      btn.disabled = false; btn.textContent = '🧹 ล้างคำซ้ำ';
+    }
+  };
+
+  if (typeof isAdmin === 'function' && isAdmin()) {
+    admLoadWordRequests_(false);
+    refreshGeminiKeyStatus_();
+    renderAutoLogsPanel_();
+  }
+</script>

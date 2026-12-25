@@ -1,0 +1,749 @@
+<script>
+  // =========================================================
+  // app_core.html — สะพานเรียก Apps Script / API, บัญชีผู้ใช้, UI หลัก, Dashboard
+  // =========================================================
+  const TOKEN_KEY = 'wf_session_token_v1';
+  const GAS_EXEC_URL = 'https://script.google.com/macros/s/AKfycbx0ByfKP5gdeSvfpRd4lVPikv5sRLONRBsG4TWz6N_PIanLw4ubPf3fg0BiEm6wEPoA/exec';
+
+  const appState = {
+    token: '',
+    user: null,
+    vocab: [],
+    recentAdded: [],
+    myRequests: [],
+    progress: {},
+    recentDays: [],
+    unlockConfig: { MIN_PRACTICED_RATIO: 0.5, MIN_PRACTICED_CAP: 10, EXAM_QUESTION_COUNT: 10, EXAM_PASS_PCT: 70 },
+    prefs: { accent: 'en-US', speed: 0.95, theme: 'light', autoPlay: false, dailyGoal: 20 }
+  };
+
+  let activeTab = 'dashboard';
+  let currentStudyLevel = 'A1';
+  let currentStudyMode = 'fc';
+  let viewingWordId = '';
+
+  function readToken_() { try { return localStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return ''; } }
+  function saveToken_(t) { try { if (t) localStorage.setItem(TOKEN_KEY, t); else localStorage.removeItem(TOKEN_KEY); } catch (e) {} }
+
+  function hasGAS_() { return typeof google !== 'undefined' && google.script && google.script.run; }
+  function callApi(fnName, ...args) {
+    if (hasGAS_()) {
+      return new Promise((resolve, reject) => {
+        google.script.run
+          .withSuccessHandler(resolve)
+          .withFailureHandler((e) => reject(new Error(e && e.message ? e.message : String(e))))[fnName](...args);
+      });
+    }
+    if (!GAS_EXEC_URL) {
+      return Promise.reject(new Error('กรุณาเปิดผ่านลิงก์ Web App (/exec) ของ Google Apps Script'));
+    }
+    const payloadMap = {
+      getBootstrapData: () => ({ token: args[0] }),
+      registerUser: () => ({ username: args[0], displayName: args[1], password: args[2] }),
+      loginUser: () => ({ username: args[0], password: args[1] }),
+      logoutUser: () => ({ token: args[0] }),
+      changeMyPassword: () => ({ token: args[0], oldPw: args[1], newPw: args[2] }),
+      saveUserSettings: () => ({ token: args[0], prefs: args[1] }),
+      saveWordProgress: () => ({ token: args[0], wordId: args[1], prog: args[2] }),
+      recordStudyActivity: () => ({ token: args[0], count: args[1] }),
+      getPlacementTest: () => ({}),
+      submitPlacementTest: () => ({ token: args[0], answers: args[1] }),
+      getLevelExam: () => ({ token: args[0], level: args[1] }),
+      submitLevelExam: () => ({ token: args[0], answers: args[1] }),
+      getRecentAddedVocabPublic: () => ({ limit: args[0] }),
+      submitWordRequest: () => ({ token: args[0], word: args[1], levelHint: args[2] }),
+      getMyWordRequests: () => ({ token: args[0] }),
+      deleteMyWordRequest: () => ({ token: args[0], requestId: args[1] })
+    };
+    const payload = payloadMap[fnName] ? payloadMap[fnName]() : {};
+    return fetch(GAS_EXEC_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: fnName, payload }),
+      redirect: 'follow'
+    })
+      .then((r) => r.json())
+      .then((data) => {
+        if (data && data.ok === false && data.message) throw new Error(data.message);
+        return data;
+      });
+  }
+
+  function callOptionalApi_(fnName, ...args) {
+    if (!hasGAS_() && !GAS_EXEC_URL) return Promise.resolve(null);
+    return callApi(fnName, ...args).catch(() => null);
+  }
+
+  const Api = {
+    bootstrap: () => callApi('getBootstrapData', appState.token),
+    register: (u, n, p) => callApi('registerUser', u, n, p),
+    login: (u, p) => callApi('loginUser', u, p),
+    logout: () => callApi('logoutUser', appState.token),
+    changePw: (o, n) => callApi('changeMyPassword', appState.token, o, n),
+    saveSettings: (p) => callApi('saveUserSettings', appState.token, p),
+    saveProgress: (wid, prog) => callApi('saveWordProgress', appState.token, wid, prog),
+    recordActivity: (cnt) => callApi('recordStudyActivity', appState.token, cnt),
+    getPlacement: () => callApi('getPlacementTest'),
+    submitPlacement: (ans) => callApi('submitPlacementTest', appState.token, ans),
+    getLevelExam: (lvl) => callApi('getLevelExam', appState.token, lvl),
+    submitLevelExam: (ans) => callApi('submitLevelExam', appState.token, ans),
+    getRecentAdded: (limit) => callOptionalApi_('getRecentAddedVocabPublic', limit || 24),
+    submitWordRequest: (word, levelHint) => callApi('submitWordRequest', appState.token, word, levelHint),
+    getMyRequests: () => callOptionalApi_('getMyWordRequests', appState.token),
+    deleteMyRequest: (requestId) => callApi('deleteMyWordRequest', appState.token, requestId)
+  };
+
+  function bindId_(id, eventProp, handler) {
+    const el = document.getElementById(id);
+    if (el) el[eventProp] = handler;
+  }
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+  }
+  function cleanSpeech(w) { return String(w || '').split(',')[0].replace(/\s*\([^)]*\)/g, '').trim(); }
+  function toast(msg) {
+    const w = document.getElementById('toastWrap');
+    if (!w) return;
+    const el = document.createElement('div');
+    el.className = 'toast';
+    el.textContent = msg;
+    w.appendChild(el);
+    setTimeout(() => el.remove(), 2700);
+  }
+  function speak(text, accent, rate) {
+    if (!('speechSynthesis' in window)) { toast('เบราว์เซอร์นี้ไม่รองรับเสียงอ่านอัตโนมัติ'); return; }
+    try {
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(cleanSpeech(text));
+      u.lang = accent || appState.prefs.accent || 'en-US';
+      u.rate = rate || appState.prefs.speed || 0.95;
+      window.speechSynthesis.speak(u);
+    } catch (e) {}
+  }
+
+  function getUnlockedLevel() { return appState.user ? (appState.user.unlockedLevel || 'A1') : 'A1'; }
+  function isAdmin() { return Boolean(appState.user && appState.user.role === 'admin'); }
+  function isLevelUnlocked(lvl) { return (LEVEL_ORDER[lvl] || 99) <= (LEVEL_ORDER[getUnlockedLevel()] || 1); }
+  function getNextLevel(lvl) {
+    const idx = LEVELS.indexOf(lvl);
+    return (idx >= 0 && idx < LEVELS.length - 1) ? LEVELS[idx + 1] : null;
+  }
+  function getProg(wid) {
+    if (!appState.progress[wid]) {
+      appState.progress[wid] = { reps: 0, interval: 0, easeFactor: 2.5, lapses: 0, dueDate: 0, mastered: false, starred: false };
+    }
+    return appState.progress[wid];
+  }
+  function isDue(p) { return p.reps > 0 && p.dueDate > 0 && p.dueDate <= Date.now(); }
+
+  function levelProgressStats(lvl) {
+    const words = appState.vocab.filter((v) => v.level === lvl);
+    let practiced = 0, mastered = 0;
+    words.forEach((v) => {
+      const p = getProg(v.id);
+      if (p.reps > 0) practiced++;
+      if (p.mastered) mastered++;
+    });
+    const cfg = appState.unlockConfig;
+    const req = words.length ? Math.max(1, Math.min(cfg.MIN_PRACTICED_CAP, Math.ceil(words.length * cfg.MIN_PRACTICED_RATIO))) : 0;
+    return { total: words.length, practiced, mastered, req, canExam: words.length >= 2 && practiced >= req };
+  }
+
+  function posClass(tag) {
+    const t = String(tag || '').toLowerCase();
+    if (t.includes('modal') || t.includes('auxiliary')) return 'pos-mod';
+    if (t.includes('adj')) return 'pos-adj';
+    if (t.includes('adv')) return 'pos-adv';
+    if (t.startsWith('v')) return 'pos-v';
+    if (t.startsWith('n')) return 'pos-n';
+    return 'pos-other';
+  }
+  function findPosInfo(tag) {
+    const t = String(tag || '').toLowerCase().trim();
+    if (t.includes('article')) return POS_GUIDE.find((x) => x.tag === 'article');
+    return POS_GUIDE.find((x) => x.tag === t) || POS_GUIDE.find((x) => t.startsWith(x.tag.replace('.', ''))) || null;
+  }
+  function renderPosPills(posStr) {
+    return String(posStr || 'n.').split(',').map((s) => s.trim()).filter(Boolean)
+      .map((p) => `<button type="button" class="pos-pill ${posClass(p)}" data-pos-tag="${esc(p)}">${esc(p)}</button>`).join(' ');
+  }
+  function getFullPosExplanation(posStr) {
+    return String(posStr || '').split(',').map((s) => s.trim()).filter(Boolean).map((p) => {
+      const info = findPosInfo(p);
+      return info ? `<strong>${esc(p)}</strong>: ${esc(info.th)} — ${esc(info.meaning)}` : esc(p);
+    }).join(' • ');
+  }
+  function showPosPopup(tag) {
+    const info = findPosInfo(tag);
+    const titleEl = document.getElementById('pmTitle');
+    const bodyEl = document.getElementById('pmBody');
+    const modalEl = document.getElementById('posModal');
+    if (titleEl) titleEl.textContent = info ? `${tag} — ${info.th}` : tag;
+    if (bodyEl) {
+      bodyEl.innerHTML = info
+        ? `<p><strong>ความหมาย:</strong> ${esc(info.meaning)}</p><p><strong>หน้าที่:</strong> ${esc(info.role)}</p><p><strong>คำลงท้าย/ตัวอย่าง:</strong> ${esc(info.suffix)}</p><div class="ex-box flex-between"><strong>${esc(info.sent)}</strong><button type="button" class="btn btn-secondary btn-sm" data-speak="${esc(info.sent)}">🔊</button></div>`
+        : 'ไม่พบคำอธิบายเพิ่มเติม';
+    }
+    if (modalEl) modalEl.classList.add('open');
+  }
+
+  function applyTheme() {
+    document.documentElement.classList.toggle('dark', appState.prefs.theme === 'dark');
+    const btn = document.getElementById('themeBtn');
+    if (btn) btn.textContent = appState.prefs.theme === 'dark' ? '☀️' : '🌙';
+  }
+
+  function handleAuthError(err) {
+    if (err && /UNAUTHORIZED/i.test(err.message || '')) {
+      appState.token = '';
+      appState.user = null;
+      appState.progress = {};
+      saveToken_('');
+      toast('🔒 เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่อีกครั้ง');
+      renderAllUI();
+      switchTab('account');
+      return true;
+    }
+    return false;
+  }
+
+  function syncPrefsUI() {
+    const a = document.getElementById('setAccent');
+    const s = document.getElementById('setSpeed');
+    const l = document.getElementById('setSpeedLbl');
+    const p = document.getElementById('setAutoPlay');
+    if (a) a.value = appState.prefs.accent || 'en-US';
+    if (s) s.value = appState.prefs.speed || 0.95;
+    if (l) l.textContent = (appState.prefs.speed || 0.95) + 'x';
+    if (p) p.checked = Boolean(appState.prefs.autoPlay);
+  }
+
+  async function persistPrefs(partial) {
+    Object.assign(appState.prefs, partial);
+    if (partial.theme) applyTheme();
+    if (!appState.user) return;
+    try {
+      const res = await Api.saveSettings(partial);
+      if (res && res.user) appState.user = res.user;
+      renderDashboard();
+    } catch (err) {
+      if (!handleAuthError(err)) toast('⚠️ ' + err.message);
+    }
+  }
+
+  async function saveProgressAndBump(wordId, nextProg, bumpCount) {
+    appState.progress[wordId] = nextProg;
+    if (!appState.user) return;
+    try {
+      await Api.saveProgress(wordId, nextProg);
+      if (bumpCount) {
+        const res = await Api.recordActivity(bumpCount);
+        if (res && res.user) appState.user = res.user;
+        if (res && res.recentDays) appState.recentDays = res.recentDays;
+      }
+      renderDashboard();
+    } catch (err) {
+      if (!handleAuthError(err)) toast('⚠️ บันทึกความคืบหน้าไม่สำเร็จ: ' + err.message);
+    }
+  }
+
+  function renderRecentAddedVocab_() {
+    const box = document.getElementById('recentAddedList');
+    if (!box) return;
+    const list = (Array.isArray(appState.recentAdded) && appState.recentAdded.length)
+      ? appState.recentAdded
+      : appState.vocab.slice(-20).reverse();
+
+    if (!list.length) {
+      box.innerHTML = '<span class="text-xs text-muted">ยังไม่มีรายการคำศัพท์ที่เพิ่งเพิ่ม</span>';
+      return;
+    }
+
+    box.innerHTML = list.map((v) => {
+      const lvl = esc(v.level || 'B1');
+      const word = esc(v.word || '');
+      const th = esc(v.th || '');
+      const id = esc(v.id || '');
+      return `<button type="button" class="chip" data-open-word="${id}" title="${th}">
+        <span class="badge cefr-${lvl}" style="margin-right:4px;">${lvl}</span>
+        <strong>${word}</strong> <span class="text-muted">· ${th}</span>
+      </button>`;
+    }).join('');
+  }
+
+  function renderMyWordRequests_() {
+    const el = document.getElementById('myWordRequestsList');
+    if (!el) return;
+    const items = Array.isArray(appState.myRequests) ? appState.myRequests : [];
+    if (!items.length) {
+      el.textContent = appState.user ? 'คุณยังไม่เคยส่งคำแนะนำคำศัพท์' : 'เข้าสู่ระบบเพื่อดูสถานะคำแนะนำของคุณ (หรือส่งคำแนะนำได้เลย)';
+      return;
+    }
+    el.innerHTML = items.slice(0, 12).map((r) => {
+      const reqId = esc(r.request_id || r.requestId || '');
+      const st = String(r.status || 'pending').toLowerCase();
+      const badge = st === 'added' ? '✅ เพิ่มแล้ว' : (st === 'duplicate' ? '♻️ มีในคลังแล้ว' : (st === 'rejected' ? '⛔ ไม่ผ่าน' : '⏳ รอ AI'));
+      const note = r.ai_note ? ` — ${esc(r.ai_note)}` : '';
+      const canDelete = st !== 'added' && reqId;
+      return `<div class="flex-between mt-1" style="gap:8px;align-items:center;">
+        <span>• <strong>${esc(r.word_raw || '')}</strong> (${badge}${note})</span>
+        ${canDelete ? `<button type="button" class="btn btn-rose btn-sm" style="padding:2px 8px;" data-del-my-req="${reqId}">ลบ</button>` : ''}
+      </div>`;
+    }).join('');
+  }
+
+  async function refreshCommunityFeeds_(showToast) {
+    const [recentRes, reqRes] = await Promise.all([
+      Api.getRecentAdded(24),
+      Api.getMyRequests()
+    ]);
+    if (recentRes && Array.isArray(recentRes.items)) {
+      appState.recentAdded = recentRes.items;
+    }
+    if (reqRes && Array.isArray(reqRes.items)) {
+      appState.myRequests = reqRes.items;
+    }
+    renderRecentAddedVocab_();
+    renderMyWordRequests_();
+    if (showToast) toast('🔄 อัปเดตรายการคำศัพท์ล่าสุดแล้ว');
+  }
+
+  function switchTab(tab) {
+    if (tab === 'admin' && !isAdmin()) {
+      toast('🚫 เฉพาะผู้ดูแลระบบ (Admin) เท่านั้น');
+      tab = 'dashboard';
+    }
+    const targetPanel = document.getElementById('tab-' + tab);
+    if (!targetPanel) return;
+
+    activeTab = tab;
+    document.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('active'));
+    targetPanel.classList.add('active');
+    document.querySelectorAll('.nav-btn,.bnav-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+
+    const titles = {
+      dashboard: 'หน้าหลัก',
+      bank: 'ดิกชันนารี',
+      practice: 'ฝึก & แบบทดสอบ',
+      guide: 'ชนิดคำ & วิธีออกเสียง',
+      account: 'บัญชี & ตั้งค่า',
+      admin: 'จัดการคลังคำศัพท์ (Admin)'
+    };
+    const titleEl = document.getElementById('pageTitle');
+    if (titleEl) titleEl.textContent = titles[tab] || 'WordFlow Studio';
+
+    if (tab === 'dashboard') renderDashboard();
+    if (tab === 'bank') {
+      if (typeof renderBank === 'function') renderBank();
+      renderRecentAddedVocab_();
+      renderMyWordRequests_();
+      refreshCommunityFeeds_(false);
+    }
+    if (tab === 'practice' && typeof renderPracticeShell === 'function') renderPracticeShell();
+    if (tab === 'account') renderAccountPanel();
+    if (tab === 'admin' && typeof renderAdminPanel === 'function') renderAdminPanel();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function renderAccountPanel() {
+    const u = appState.user;
+    const guestCard = document.getElementById('accGuestCard');
+    const userCard = document.getElementById('accUserCard');
+    if (guestCard) guestCard.style.display = u ? 'none' : 'block';
+    if (userCard) userCard.style.display = u ? 'block' : 'none';
+    if (u) {
+      const pn = document.getElementById('profName');
+      const pu = document.getElementById('profUsername');
+      const pl = document.getElementById('profUnlocked');
+      const pd = document.getElementById('profDays');
+      if (pn) pn.textContent = u.displayName + (isAdmin() ? ' (Admin)' : '');
+      if (pu) pu.textContent = u.username;
+      if (pl) pl.textContent = u.unlockedLevel;
+      if (pd) pd.textContent = `${u.totalDays || 0} วัน`;
+    }
+    syncPrefsUI();
+  }
+
+  function renderDashboard() {
+    const u = appState.user;
+    const unlocked = getUnlockedLevel();
+    const totalVocab = appState.vocab.length;
+    let mastered = 0, due = 0;
+    appState.vocab.forEach((v) => {
+      const p = getProg(v.id);
+      if (p.mastered) mastered++;
+      if (isDue(p)) due++;
+    });
+
+    const headerAuth = document.getElementById('headerAuthBtn');
+    if (headerAuth) {
+      headerAuth.textContent = u ? `${isAdmin() ? '🛡️' : '👤'} ${u.displayName}` : '👤 เข้าสู่ระบบ';
+      headerAuth.classList.toggle('logged', Boolean(u));
+    }
+
+    const su = document.getElementById('sidebarUserText');
+    const sl = document.getElementById('sidebarLevelText');
+    const sw = document.getElementById('sidebarWordCount');
+    if (su) su.textContent = u ? `${isAdmin() ? '🛡️' : '👤'} ${u.displayName} (@${u.username})` : '👤 ผู้เยี่ยมชม (ยังไม่เข้าสู่ระบบ)';
+    if (sl) sl.textContent = `ระดับปลดล็อก: ${unlocked}`;
+    if (sw) sw.textContent = `คลังคำศัพท์: ${totalVocab.toLocaleString()} คำ`;
+
+    const hl = document.getElementById('heroLevelBadge');
+    const hw = document.getElementById('heroWordBadge');
+    const hg = document.getElementById('heroGreeting');
+    const hLogin = document.getElementById('heroLoginBtn');
+    if (hl) hl.textContent = `ระดับที่ปลดล็อก: ${unlocked}`;
+    if (hw) hw.textContent = `คลัง: ${totalVocab.toLocaleString()} คำ`;
+    if (hg) hg.textContent = u ? `สวัสดีครับคุณ ${u.displayName}` : 'ยินดีต้อนรับสู่ WordFlow Studio';
+    if (hLogin) hLogin.style.display = u ? 'none' : 'inline-flex';
+
+    const totalDays = u ? (u.totalDays || 0) : 0;
+    const streak = u ? (u.streak || 0) : 0;
+    const todayCount = u ? (u.todayCount || 0) : 0;
+    const goal = u ? (u.dailyGoal || 20) : (appState.prefs.dailyGoal || 20);
+
+    const hdp = document.getElementById('headerDaysPill');
+    const hsp = document.getElementById('headerStreakPill');
+    const hdt = document.getElementById('heroDaysText');
+    const dgt = document.getElementById('dailyGoalText');
+    const dgb = document.getElementById('dailyGoalBar');
+    if (hdp) hdp.textContent = `📅 ${totalDays} วัน`;
+    if (hsp) hsp.textContent = `🔥 ${streak}`;
+    if (hdt) hdt.textContent = `เข้าเรียนรวม: ${totalDays} วัน`;
+    if (dgt) dgt.textContent = `${todayCount} / ${goal}`;
+    if (dgb) dgb.style.width = `${Math.min(100, (todayCount / goal) * 100)}%`;
+
+    const ktd = document.getElementById('kpiTotalDays');
+    const kst = document.getElementById('kpiStreak');
+    const km = document.getElementById('kpiMastered');
+    const kd = document.getElementById('kpiDue');
+    const kl = document.getElementById('kpiLevel');
+    const kps = document.getElementById('kpiPlaceSub');
+    if (ktd) ktd.textContent = String(totalDays);
+    if (kst) kst.textContent = String(streak);
+    if (km) km.textContent = String(mastered);
+    if (kd) kd.textContent = String(due);
+    if (kl) kl.textContent = unlocked;
+    if (kps) kps.textContent = (u && u.placementLevel) ? `วัดระดับได้ ${u.placementLevel} (${u.placementScore}/10)` : 'ยังไม่วัดระดับ';
+
+    const badge = document.getElementById('navDueBadge');
+    const dot = document.getElementById('bnavDot');
+    if (badge) { badge.style.display = due > 0 ? 'inline-block' : 'none'; badge.textContent = String(due); }
+    if (dot) dot.style.display = due > 0 ? 'block' : 'none';
+
+    const strip = document.getElementById('daysStrip');
+    const attNote = document.getElementById('attNote');
+    if (strip && attNote) {
+      if (u && appState.recentDays.length) {
+        attNote.textContent = `เข้าใช้งานแล้วทั้งหมด ${totalDays} วัน • ต่อเนื่อง ${streak} วัน`;
+        strip.innerHTML = appState.recentDays.map((d) =>
+          `<div class="day-dot ${d.visited ? 'visited' : ''}" title="${d.date} • ฝึก ${d.actions} ครั้ง"><div>${esc(d.label)}</div><div>${d.visited ? '✓' : '·'}</div></div>`
+        ).join('');
+      } else {
+        attNote.textContent = 'เข้าสู่ระบบเพื่อบันทึกวันเข้าใช้งานอัตโนมัติ';
+        strip.innerHTML = '<div class="text-xs text-muted" style="grid-column:1/-1;">ยังไม่มีประวัติการเข้าเรียน — สมัครหรือเข้าสู่ระบบเพื่อเริ่มนับวันครับ</div>';
+      }
+    }
+
+    const roadmap = document.getElementById('cefrRoadmap');
+    if (roadmap) {
+      roadmap.innerHTML = LEVELS.map((lvl) => {
+        const open = isLevelUnlocked(lvl);
+        const st = levelProgressStats(lvl);
+        const next = getNextLevel(lvl);
+        const pct = st.total ? Math.min(100, (st.practiced / Math.max(1, st.req)) * 100) : 0;
+        const showExam = open && next && !isLevelUnlocked(next) && u;
+        return `
+          <div class="rm-row ${open ? '' : 'locked'}">
+            <div class="flex-between">
+              <div class="flex-gap">
+                <span class="badge cefr-${lvl}">${lvl}</span>
+                <strong>${open ? '🔓 ปลดล็อกแล้ว' : '🔒 ล็อกอยู่'}</strong>
+                <span class="text-xs text-muted">ฝึกแล้ว ${st.practiced} / เกณฑ์สอบ ${st.req} คำ (คลังมี ${st.total} คำ)</span>
+              </div>
+              <div class="flex-gap">
+                ${open ? `<button type="button" class="btn btn-secondary btn-sm" data-study-lvl="${lvl}">ฝึก ${lvl}</button>` : ''}
+                ${showExam ? `<button type="button" class="btn btn-primary btn-sm" data-start-exam="${lvl}" ${st.canExam ? '' : 'disabled'}>สอบขึ้น ${next}</button>` : ''}
+              </div>
+            </div>
+            <div class="progress-track"><div class="progress-seg" style="width:${open ? pct : 0}%;background:var(--primary);"></div></div>
+          </div>`;
+      }).join('');
+    }
+  }
+
+  function renderAllUI() {
+    document.body.classList.toggle('is-admin', isAdmin());
+    applyTheme();
+    syncPrefsUI();
+    renderAccountPanel();
+    renderDashboard();
+    renderRecentAddedVocab_();
+    renderMyWordRequests_();
+    if (typeof renderBank === 'function') renderBank();
+    if (activeTab === 'practice' && typeof renderPracticeShell === 'function') renderPracticeShell();
+    if (activeTab === 'admin' && isAdmin() && typeof renderAdminPanel === 'function') renderAdminPanel();
+  }
+
+  async function bootstrapApp(showToast) {
+    appState.token = readToken_();
+    try {
+      const data = await Api.bootstrap();
+      if (!data.ok) {
+        toast('⚠️ ' + (data.message || 'ฐานข้อมูลยังไม่พร้อม'));
+        return;
+      }
+      if (data.sessionExpired) {
+        appState.token = '';
+        saveToken_('');
+      }
+      appState.vocab = Array.isArray(data.vocab) ? data.vocab : [];
+      appState.user = data.user || null;
+      appState.progress = data.progress || {};
+      appState.recentDays = data.recentDays || [];
+      if (data.unlockConfig) appState.unlockConfig = data.unlockConfig;
+      if (appState.user) {
+        appState.prefs = {
+          accent: appState.user.accent || 'en-US',
+          speed: appState.user.speed || 0.95,
+          theme: appState.user.theme || 'light',
+          autoPlay: Boolean(appState.user.autoPlay),
+          dailyGoal: appState.user.dailyGoal || 20
+        };
+      }
+      if (!isLevelUnlocked(currentStudyLevel)) currentStudyLevel = 'A1';
+      if (showToast) toast(`✅ โหลดคำศัพท์ ${appState.vocab.length} คำเรียบร้อย`);
+      refreshCommunityFeeds_(false);
+    } catch (err) {
+      toast('⚠️ ' + err.message);
+    }
+    renderAllUI();
+  }
+
+  function renderGuide() {
+    const posGrid = document.getElementById('guidePosGrid');
+    const ipaGrid = document.getElementById('guideIpaGrid');
+    if (posGrid) {
+      posGrid.innerHTML = POS_GUIDE.map((g) => `
+        <div class="card">
+          <div class="flex-between mb-2"><span class="pos-pill ${g.cls}" data-pos-tag="${esc(g.tag)}">${esc(g.tag)}</span><strong>${esc(g.th)}</strong></div>
+          <div class="text-sm mb-2">${esc(g.meaning)}</div>
+          <div class="text-xs text-muted mb-2"><strong>ตำแหน่ง:</strong> ${esc(g.role)}<br/><strong>สังเกต:</strong> ${esc(g.suffix)}</div>
+          <div class="flex-gap mb-2">${g.ex.map(([w, m]) => `<button type="button" class="btn btn-secondary btn-sm" data-speak="${esc(w)}">🔊 ${esc(w)} (${esc(m)})</button>`).join('')}</div>
+          <div class="ex-box flex-between"><span>${esc(g.sent)}</span><button type="button" class="btn btn-secondary btn-sm" style="padding:2px 6px;" data-speak="${esc(g.sent)}">🔊</button></div>
+        </div>`).join('');
+    }
+    if (ipaGrid) {
+      ipaGrid.innerHTML = IPA_CONSONANTS.map(([sym, desc, ex, play]) => `
+        <div class="card card-sm">
+          <div class="flex-between"><span class="badge cefr-A2" style="font-size:15px;">${esc(sym)}</span><button type="button" class="btn btn-secondary btn-sm" data-speak="${esc(play)}">🔊 ${esc(play)}</button></div>
+          <div class="text-sm font-bold mt-2">${esc(desc)}</div>
+          <div class="text-xs text-muted">ตัวอย่าง: ${esc(ex)}</div>
+        </div>`).join('');
+    }
+  }
+
+  // Auth & Preference bindings
+  bindId_('authTabLogin', 'onclick', () => {
+    document.getElementById('authTabLogin').classList.add('active');
+    document.getElementById('authTabReg').classList.remove('active');
+    document.getElementById('loginForm').style.display = 'flex';
+    document.getElementById('regForm').style.display = 'none';
+  });
+  bindId_('authTabReg', 'onclick', () => {
+    document.getElementById('authTabReg').classList.add('active');
+    document.getElementById('authTabLogin').classList.remove('active');
+    document.getElementById('regForm').style.display = 'flex';
+    document.getElementById('loginForm').style.display = 'none';
+  });
+  bindId_('loginForm', 'onsubmit', async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById('liBtn');
+    if (btn) { btn.disabled = true; btn.textContent = 'กำลังตรวจสอบ...'; }
+    try {
+      const res = await Api.login(document.getElementById('liUser').value, document.getElementById('liPw').value);
+      appState.token = res.token; saveToken_(res.token);
+      document.getElementById('liPw').value = '';
+      toast(`✅ ยินดีต้อนรับกลับมาคุณ ${res.user.displayName}`);
+      await bootstrapApp(false);
+      switchTab('dashboard');
+    } catch (err) {
+      toast('⚠️ ' + err.message);
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = '🔐 เข้าสู่ระบบ'; }
+    }
+  });
+  bindId_('regForm', 'onsubmit', async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById('rgBtn');
+    if (btn) { btn.disabled = true; btn.textContent = 'กำลังสร้างบัญชี...'; }
+    try {
+      const res = await Api.register(
+        document.getElementById('rgUser').value,
+        document.getElementById('rgName').value,
+        document.getElementById('rgPw').value
+      );
+      appState.token = res.token; saveToken_(res.token);
+      document.getElementById('rgPw').value = '';
+      toast('🎉 สมัครสมาชิกสำเร็จ! เริ่มเรียน A1 ได้เลย');
+      await bootstrapApp(false);
+      switchTab('dashboard');
+    } catch (err) {
+      toast('⚠️ ' + err.message);
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = '✨ สร้างบัญชีผู้เรียน'; }
+    }
+  });
+  bindId_('logoutBtn', 'onclick', async () => {
+    try { await Api.logout(); } catch (e) {}
+    appState.token = ''; appState.user = null; appState.progress = {}; appState.recentDays = []; appState.myRequests = [];
+    saveToken_(''); currentStudyLevel = 'A1';
+    if (activeTab === 'admin') switchTab('dashboard');
+    toast('🚪 ออกจากระบบเรียบร้อย');
+    renderAllUI();
+  });
+  bindId_('dispNameForm', 'onsubmit', async (e) => {
+    e.preventDefault();
+    await persistPrefs({ displayName: document.getElementById('newDispName').value.trim() });
+    document.getElementById('newDispName').value = '';
+    renderAccountPanel(); toast('✅ อัปเดตชื่อที่แสดงแล้ว');
+  });
+  bindId_('changePwForm', 'onsubmit', async (e) => {
+    e.preventDefault();
+    try {
+      await Api.changePw(document.getElementById('cpOld').value, document.getElementById('cpNew').value);
+      document.getElementById('cpOld').value = ''; document.getElementById('cpNew').value = '';
+      toast('✅ เปลี่ยนรหัสผ่านสำเร็จ');
+    } catch (err) { if (!handleAuthError(err)) toast('⚠️ ' + err.message); }
+  });
+
+  bindId_('themeBtn', 'onclick', () => persistPrefs({ theme: appState.prefs.theme === 'dark' ? 'light' : 'dark' }));
+  bindId_('setAccent', 'onchange', (e) => persistPrefs({ accent: e.target.value }));
+  bindId_('setSpeed', 'oninput', (e) => {
+    const lbl = document.getElementById('setSpeedLbl');
+    if (lbl) lbl.textContent = e.target.value + 'x';
+  });
+  bindId_('setSpeed', 'onchange', (e) => persistPrefs({ speed: parseFloat(e.target.value) }));
+  bindId_('setAutoPlay', 'onchange', (e) => persistPrefs({ autoPlay: e.target.checked }));
+  bindId_('headerAuthBtn', 'onclick', () => switchTab('account'));
+  bindId_('heroLoginBtn', 'onclick', () => switchTab('account'));
+  bindId_('editGoalBtn', 'onclick', () => {
+    document.getElementById('gmInput').value = String(appState.prefs.dailyGoal || 20);
+    document.getElementById('goalModal').classList.add('open');
+  });
+  bindId_('gmCloseBtn', 'onclick', () => document.getElementById('goalModal').classList.remove('open'));
+  bindId_('gmSaveBtn', 'onclick', async () => {
+    const n = parseInt(document.getElementById('gmInput').value, 10);
+    if (n >= 5 && n <= 200) {
+      await persistPrefs({ dailyGoal: n });
+      document.getElementById('goalModal').classList.remove('open');
+      toast(`✅ เป้าหมาย ${n} คำ/วัน`);
+    } else toast('ใส่ตัวเลข 5 – 200');
+  });
+  bindId_('gTab1', 'onclick', () => {
+    document.getElementById('gTab1').classList.add('active'); document.getElementById('gTab2').classList.remove('active');
+    document.getElementById('guidePosGrid').style.display = 'grid'; document.getElementById('guideIpaWrap').style.display = 'none';
+  });
+  bindId_('gTab2', 'onclick', () => {
+    document.getElementById('gTab2').classList.add('active'); document.getElementById('gTab1').classList.remove('active');
+    document.getElementById('guidePosGrid').style.display = 'none'; document.getElementById('guideIpaWrap').style.display = 'block';
+  });
+
+  // Recent Added & Word Request bindings
+  bindId_('refreshRecentAddedBtn', 'onclick', () => refreshCommunityFeeds_(true));
+  bindId_('wordRequestForm', 'onsubmit', async (e) => {
+    e.preventDefault();
+    const inp = document.getElementById('reqWordInput');
+    const sel = document.getElementById('reqLevelSelect');
+    const submitBtn = document.getElementById('reqSubmitBtn');
+    const word = inp ? inp.value.trim() : '';
+    const levelHint = sel ? sel.value : '';
+    if (!word) return;
+
+    if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'กำลังส่ง...'; }
+    try {
+      const res = await Api.submitWordRequest(word, levelHint);
+      if (inp) inp.value = '';
+      toast((res && res.message) ? res.message : '✅ ส่งคำแนะนำเข้าคิวให้ AI แล้ว');
+      await refreshCommunityFeeds_(false);
+    } catch (err) {
+      toast('⚠️ ' + err.message);
+    } finally {
+      if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'ส่งคำแนะนำ'; }
+    }
+  });
+
+  document.addEventListener('click', async (e) => {
+    const delBtn = e.target.closest('[data-del-my-req]');
+    if (!delBtn) return;
+    e.stopPropagation();
+    const requestId = delBtn.dataset.delMyReq;
+    if (!requestId) return;
+
+    delBtn.disabled = true;
+    try {
+      const res = await Api.deleteMyRequest(requestId);
+      if (res && res.ok === false) {
+        toast('⚠️ ' + (res.message || 'ลบไม่สำเร็จ'));
+        delBtn.disabled = false;
+        return;
+      }
+      toast((res && res.message) ? res.message : '🗑️ ลบคำขอแล้ว');
+      await refreshCommunityFeeds_(false);
+    } catch (err) {
+      toast('⚠️ ' + (err.message || err));
+      delBtn.disabled = false;
+    }
+  });
+
+  // PWA / Install Button (with Apps Script iframe fallback)
+  let wfDeferredPrompt = null;
+  const wfInstallBtn = document.getElementById('installAppBtn');
+
+  function isStandaloneMode_() {
+    return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  }
+  function isInAppsScriptIframe_() {
+    try { return window.self !== window.top; } catch (_) { return true; }
+  }
+
+  window.addEventListener('beforeinstallprompt', (e) => {
+    if (isStandaloneMode_()) return;
+    e.preventDefault();
+    wfDeferredPrompt = e;
+    if (wfInstallBtn) wfInstallBtn.style.display = 'inline-flex';
+  });
+
+  if (wfInstallBtn) {
+    if (isStandaloneMode_()) {
+      wfInstallBtn.style.display = 'none';
+    } else if (/iPhone|iPad|iPod/i.test(navigator.userAgent || '') || isInAppsScriptIframe_()) {
+      wfInstallBtn.style.display = 'inline-flex';
+    }
+
+    wfInstallBtn.addEventListener('click', async () => {
+      if (wfDeferredPrompt) {
+        wfDeferredPrompt.prompt();
+        const res = await wfDeferredPrompt.userChoice;
+        wfDeferredPrompt = null;
+        if (res && res.outcome === 'accepted') wfInstallBtn.style.display = 'none';
+        return;
+      }
+      const ua = navigator.userAgent || '';
+      if (/iPhone|iPad|iPod/i.test(ua)) {
+        toast('บน iPhone/iPad: แตะปุ่ม Share (□↑) แล้วเลือก "Add to Home Screen"');
+      } else if (isInAppsScriptIframe_()) {
+        toast('ลิงก์ Apps Script เปิดอยู่ในกรอบ: กดเมนู ⋮ แล้วเลือก "เปิดใน Chrome" ก่อนจึงจะติดตั้งได้');
+      } else {
+        toast('กดเมนู ⋮ ของเบราว์เซอร์ แล้วเลือก "Install app" หรือ "Add to Home screen"');
+      }
+    });
+  }
+
+  window.addEventListener('appinstalled', () => {
+    wfDeferredPrompt = null;
+    if (wfInstallBtn) wfInstallBtn.style.display = 'none';
+    toast('ติดตั้ง WordFlow Studio เรียบร้อยแล้ว');
+  });
+</script>

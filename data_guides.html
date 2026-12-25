@@ -1,0 +1,29 @@
+<script>
+  const LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1'];
+  const LEVEL_ORDER = { A1: 1, A2: 2, B1: 3, B2: 4, C1: 5 };
+
+  const POS_GUIDE = [
+    { tag: 'n.', cls: 'pos-n', th: 'คำนาม (Noun)', meaning: 'คน สัตว์ สิ่งของ สถานที่ หรือนามธรรม', role: 'เป็นประธาน กรรม หรือหลังคำนำหน้านาม', suffix: '-tion, -ment, -ness, -ity', ex: [['book', 'หนังสือ'], ['idea', 'ความคิด']], sent: 'She read a book yesterday.' },
+    { tag: 'v.', cls: 'pos-v', th: 'คำกริยา (Verb)', meaning: 'การกระทำ สภาพ หรือการเปลี่ยนแปลง', role: 'ทำหน้าที่เป็นกริยาหลักของประโยค', suffix: '-ize, -en, -ify', ex: [['learn', 'เรียนรู้'], ['build', 'สร้าง']], sent: 'They build new habits daily.' },
+    { tag: 'adj.', cls: 'pos-adj', th: 'คำคุณศัพท์ (Adjective)', meaning: 'ขยายคำนามเพื่อบอกลักษณะ', role: 'วางหน้าคำนามหรือหลัง verb to be', suffix: '-ous, -ful, -able, -ive', ex: [['clear', 'ชัดเจน'], ['resilient', 'อดทน']], sent: 'It was a clear answer.' },
+    { tag: 'adv.', cls: 'pos-adv', th: 'กริยาวิเศษณ์ (Adverb)', meaning: 'ขยายกริยา คุณศัพท์ หรือทั้งประโยค', role: 'มักบอกเวลา ความถี่ หรืออาการ', suffix: '-ly', ex: [['quickly', 'อย่างรวดเร็ว'], ['often', 'บ่อยครั้ง']], sent: 'He speaks English clearly.' },
+    { tag: 'prep.', cls: 'pos-other', th: 'คำบุพบท (Preposition)', meaning: 'บอกตำแหน่ง ทิศทาง หรือเวลา', role: 'นำหน้านามหรือสรรพนาม', suffix: 'in, on, at, between', ex: [['in', 'ใน'], ['during', 'ระหว่าง']], sent: 'We meet at noon.' },
+    { tag: 'conj.', cls: 'pos-other', th: 'คำสันธาน (Conjunction)', meaning: 'เชื่อมคำ วลี หรือประโยค', role: 'แสดงเหตุผล ขัดแย้ง หรือเงื่อนไข', suffix: 'and, but, although', ex: [['although', 'แม้ว่า'], ['because', 'เพราะว่า']], sent: 'I stayed home because it rained.' },
+    { tag: 'pron.', cls: 'pos-other', th: 'คำสรรพนาม (Pronoun)', meaning: 'ใช้แทนคำนาม', role: 'ทำหน้าที่แทนประธานหรือกรรม', suffix: 'he, they, someone', ex: [['someone', 'บางคน'], ['themselves', 'ตัวพวกเขาเอง']], sent: 'Someone called you.' },
+    { tag: 'det.', cls: 'pos-other', th: 'คำกำหนดนาม (Determiner)', meaning: 'ระบุขอบเขตของคำนาม', role: 'วางหน้าคำนาม เช่น this, some, every', suffix: 'this, each, many', ex: [['every', 'ทุก ๆ'], ['several', 'หลาย']], sent: 'Every student passed.' },
+    { tag: 'article', cls: 'pos-other', th: 'คำนำหน้านาม (Article)', meaning: 'a, an, the', role: 'วางหน้าคำนาม', suffix: 'a / an / the', ex: [['a', 'หนึ่ง'], ['the', 'นั้น']], sent: 'An apple a day.' },
+    { tag: 'modal', cls: 'pos-mod', th: 'กริยาช่วยแสดงท่าที (Modal)', meaning: 'บอกความเป็นไปได้ ความสามารถ หรือหน้าที่', role: 'ตามด้วยกริยาช่อง 1 ไม่ผัน', suffix: 'can, must, should', ex: [['should', 'ควรจะ'], ['might', 'อาจจะ']], sent: 'You should review tonight.' },
+    { tag: 'exclam.', cls: 'pos-other', th: 'คำอุทาน (Exclamation)', meaning: 'แสดงอารมณ์ฉับพลัน', role: 'ใช้นำหน้าหรือแยกเดี่ยว', suffix: 'oh, wow, hey', ex: [['wow', 'ว้าว'], ['oops', 'อุ๊ย']], sent: 'Wow, that is huge!' }
+  ];
+
+  const IPA_CONSONANTS = [
+    ['/θ/', 'เสียง ธ แบบไม่สั่นเส้นเสียง (แลบลิ้นเบา ๆ)', 'think, thank, path', 'think'],
+    ['/ð/', 'เสียง ด/ธ แบบสั่นเส้นเสียง', 'this, mother, weather', 'this'],
+    ['/ʃ/', 'เสียง ช ยาวเบา ๆ', 'she, finish, mission', 'mission'],
+    ['/tʃ/', 'เสียง ช กึ่ง จ', 'check, teacher, match', 'teacher'],
+    ['/dʒ/', 'เสียง จ กึ่ง ซ', 'job, bridge, manage', 'manage'],
+    ['/r/', 'เสียง ร อังกฤษ (ม้วนลิ้นไม่กระดก)', 'read, resilient, right', 'resilient'],
+    ['/v/', 'เสียง ฟ แบบสั่นเส้นเสียง (ฟันบนแตะริมฝีล่าง)', 'very, travel, review', 'review'],
+    ['/ŋ/', 'เสียง ง ท้ายพยางค์', 'sing, morning, thing', 'morning']
+  ];
+</script>

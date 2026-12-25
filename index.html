@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="th" class="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#2563eb" />
+  <link rel="manifest" href="./manifest.json" />
+  <title>WordFlow Studio — Oxford 5000</title>
+  <style id="wfStylesSlot"></style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- DESKTOP SIDEBAR -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-logo">WF</div>
+        <div>
+          <h1>WordFlow Studio</h1>
+          <span>Oxford 5000 Learning</span>
+        </div>
+      </div>
+      <nav class="nav-list">
+        <button type="button" class="nav-btn active" data-tab="dashboard"><span>🏠</span> หน้าหลัก</button>
+        <button type="button" class="nav-btn" data-tab="bank"><span>📚</span> ดิกชันนารี</button>
+        <button type="button" class="nav-btn" data-tab="practice"><span>🧠</span> ฝึก &amp; แบบทดสอบ <span class="nav-badge" id="navDueBadge" style="display:none">0</span></button>
+        <button type="button" class="nav-btn" data-tab="guide"><span>📖</span> ชนิดคำ &amp; วิธีออกเสียง</button>
+        <button type="button" class="nav-btn" data-tab="account"><span>👤</span> บัญชี &amp; ตั้งค่า</button>
+        <button type="button" class="nav-btn admin-only" data-tab="admin"><span>🛠️</span> จัดการคลังคำ (Admin)</button>
+      </nav>
+      <div class="sidebar-footer">
+        <div id="sidebarUserText">👤 ผู้เยี่ยมชม (ยังไม่เข้าสู่ระบบ)</div>
+        <div id="sidebarLevelText">ระดับปลดล็อก: A1</div>
+        <div id="sidebarWordCount">คลังคำศัพท์: 0 คำ</div>
+      </div>
+    </aside>
+
+    <!-- MAIN AREA -->
+    <div class="main-area">
+      <header class="topbar">
+        <div class="topbar-left">
+          <div class="mobile-logo">WF</div>
+          <h2 class="page-title" id="pageTitle">หน้าหลัก</h2>
+        </div>
+        <div class="topbar-actions">
+          <button type="button" class="user-pill" id="headerAuthBtn">👤 เข้าสู่ระบบ</button>
+          <span class="pill-stat hide-mobile" id="headerDaysPill">📅 0 วัน</span>
+          <span class="pill-stat hide-mobile" id="headerStreakPill">🔥 0</span>
+          <button type="button" class="btn btn-secondary btn-sm" id="installAppBtn" style="display:none;">📲 ติดตั้งแอป</button>
+          <button type="button" class="icon-btn" id="themeBtn" title="สลับโหมดมืด/สว่าง">🌙</button>
+        </div>
+      </header>
+
+      <main class="content">
+        <!-- TAB 1: DASHBOARD -->
+        <section id="tab-dashboard" class="tab-panel active">
+          <div class="card hero-card">
+            <div class="flex-between">
+              <div style="flex:1;min-width:220px;">
+                <div class="flex-gap mb-2">
+                  <span class="badge hero-badge" id="heroLevelBadge">ระดับที่ปลดล็อก: A1</span>
+                  <span class="badge hero-badge" id="heroWordBadge">คลัง: 0 คำ</span>
+                </div>
+                <h3 style="margin:0 0 6px;font-size:21px;" id="heroGreeting">ยินดีต้อนรับสู่ WordFlow Studio</h3>
+                <p style="margin:0;font-size:13.5px;opacity:0.92;">ค้นหาดิกชันนารีได้ฟรีทุกระดับ เริ่มฝึกจาก A1 แล้วสอบปลดล็อกสู่ C1 พร้อมบันทึกวันเข้าเรียนในบัญชีส่วนตัว</p>
+                <div class="flex-gap mt-3">
+                  <button type="button" class="btn btn-white btn-sm" id="heroPlacementBtn">🎯 ทดสอบวัดระดับ (Placement Test)</button>
+                  <button type="button" class="btn btn-glass btn-sm" id="heroLoginBtn">🔐 สมัคร / เข้าสู่ระบบ</button>
+                </div>
+              </div>
+              <div class="hero-goal-box">
+                <div class="flex-between text-xs">
+                  <span>เป้าหมายวันนี้</span>
+                  <span id="dailyGoalText" class="font-bold">0 / 20</span>
+                </div>
+                <div class="progress-track mt-2" style="background:rgba(255,255,255,0.28);">
+                  <div class="progress-seg" id="dailyGoalBar" style="width:0%;background:#34d399;"></div>
+                </div>
+                <div class="flex-between mt-2 text-xs">
+                  <span id="heroDaysText">เข้าเรียนรวม: 0 วัน</span>
+                  <button type="button" class="link-light" id="editGoalBtn">✏️ เปลี่ยนเป้า</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid-5 mb-4">
+            <div class="card kpi-card"><span class="kpi-label">📅 เข้าใช้งานรวม</span><span class="kpi-val" style="color:var(--sky)" id="kpiTotalDays">0</span><span class="kpi-sub">วัน</span></div>
+            <div class="card kpi-card"><span class="kpi-label">🔥 ต่อเนื่อง (Streak)</span><span class="kpi-val" style="color:var(--c1)" id="kpiStreak">0</span><span class="kpi-sub">วันติด</span></div>
+            <div class="card kpi-card"><span class="kpi-label">✅ จำได้แม่น</span><span class="kpi-val" style="color:var(--emerald)" id="kpiMastered">0</span><span class="kpi-sub">คำ (Mastered)</span></div>
+            <div class="card kpi-card"><span class="kpi-label">⏰ ถึงกำหนดทบทวน</span><span class="kpi-val" style="color:var(--amber)" id="kpiDue">0</span><span class="kpi-sub">คำ</span></div>
+            <div class="card kpi-card"><span class="kpi-label">🔓 ระดับสูงสุด</span><span class="kpi-val" style="color:var(--primary)" id="kpiLevel">A1</span><span class="kpi-sub" id="kpiPlaceSub">ยังไม่วัดระดับ</span></div>
+          </div>
+
+          <div class="card mb-4">
+            <div class="flex-between mb-2">
+              <h3 style="margin:0;font-size:15.5px;">📅 บันทึกการเข้าเรียน 14 วันล่าสุด</h3>
+              <span class="text-xs text-muted" id="attNote">เข้าสู่ระบบเพื่อบันทึกวันเข้าใช้งานอัตโนมัติ</span>
+            </div>
+            <div class="days-strip" id="daysStrip"></div>
+          </div>
+
+          <div class="card">
+            <div class="flex-between mb-3">
+              <h3 style="margin:0;font-size:16px;">เส้นทางปลดล็อกระดับ (A1 → C1)</h3>
+              <span class="text-xs text-muted">ฝึกให้ครบเกณฑ์แล้วสอบผ่าน ≥ 70% เพื่อเปิดระดับถัดไป</span>
+            </div>
+            <div id="cefrRoadmap" class="roadmap-list"></div>
+          </div>
+        </section>
+
+        <!-- TAB 2: DICTIONARY -->
+        <section id="tab-bank" class="tab-panel">
+          <div class="card mb-3">
+            <div class="flex-between mb-2">
+              <div>
+                <h3 style="margin:0;font-size:17px;">ดิกชันนารีค้นหาได้ทุกระดับ (<span id="bankCount">0</span> คำ)</h3>
+                <div class="text-xs text-muted">เปิดใช้งานได้ตั้งแต่แรกทุกระดับ A1–C1 • แตะป้ายชนิดคำเพื่อดูคำอธิบาย หรือแตะการ์ดเพื่อฟังเสียงและดูประโยค</div>
+              </div>
+              <label class="toggle-pill">
+                <input type="checkbox" id="toggleFullPos" />
+                แสดงคำอธิบายชนิดคำแบบเต็ม
+              </label>
+            </div>
+            <div class="grid-3 mb-2">
+              <input id="bankSearch" class="input" type="search" placeholder="🔍 พิมพ์คำอังกฤษ, คำอ่านไทย หรือคำแปล..." />
+              <select id="bankPosFilter" class="select">
+                <option value="all">ทุกชนิดคำ (POS)</option>
+                <option value="n.">Noun (คำนาม n.)</option>
+                <option value="v.">Verb (คำกริยา v.)</option>
+                <option value="modal">Modal / Auxiliary v.</option>
+                <option value="adj.">Adjective (คำคุณศัพท์ adj.)</option>
+                <option value="adv.">Adverb (กริยาวิเศษณ์ adv.)</option>
+                <option value="prep.">Preposition (บุพบท prep.)</option>
+                <option value="conj.">Conjunction (สันธาน conj.)</option>
+                <option value="det.">Determiner / Article</option>
+                <option value="pron.">Pronoun (สรรพนาม pron.)</option>
+                <option value="exclam.">Exclamation (คำอุทาน)</option>
+              </select>
+              <select id="bankSort" class="select">
+                <option value="cefr">เรียง: A1 → C1</option>
+                <option value="az">เรียง: A → Z</option>
+                <option value="new">เรียง: ยังไม่เรียนก่อน</option>
+                <option value="due">เรียง: ถึงกำหนดทบทวนก่อน</option>
+              </select>
+            </div>
+            <div class="chips" id="bankChips"></div>
+          </div>
+
+          <!-- RECENTLY ADDED VOCAB FEED (PUBLIC READ-ONLY) -->
+          <div class="card mb-3" id="recentAddedBox">
+            <div class="flex-between mb-2">
+              <div>
+                <h3 style="margin:0;font-size:15.5px;">🆕 คำศัพท์ที่เพิ่งเพิ่มเข้ามา</h3>
+                <div class="text-xs text-muted">รายการคำล่าสุดที่เติมเข้าคลัง • แตะเพื่อฟังเสียงและดูประโยคตัวอย่าง</div>
+              </div>
+              <button type="button" class="btn btn-secondary btn-sm" id="refreshRecentAddedBtn">🔄 รีเฟรช</button>
+            </div>
+            <div class="chips" id="recentAddedList">
+              <span class="text-xs text-muted">กำลังโหลดรายการล่าสุด...</span>
+            </div>
+          </div>
+
+          <!-- USER WORD REQUESTS (SUGGEST WORD FOR AI) -->
+          <div class="card mb-3" id="wordRequestCard">
+            <div class="flex-between mb-2">
+              <div>
+                <h3 style="margin:0;font-size:15.5px;">💡 แนะนำคำศัพท์ให้ AI เพิ่มเข้าคลัง</h3>
+                <div class="text-xs text-muted">พิมพ์คำอังกฤษหรือสำนวนที่อยากรู้ ระบบจะตรวจคำซ้ำและให้ AI เติมคำอ่าน IPA ประโยคตัวอย่างให้</div>
+              </div>
+            </div>
+            <form id="wordRequestForm" class="flex-gap" style="flex-wrap:wrap;">
+              <input id="reqWordInput" class="input" style="flex:1;min-width:200px;" placeholder="เช่น resilience, break a leg" required />
+              <select id="reqLevelSelect" class="select" style="width:auto;">
+                <option value="">ให้ AI ประเมินระดับ</option>
+                <option value="A1">A1</option><option value="A2">A2</option>
+                <option value="B1">B1</option><option value="B2">B2</option><option value="C1">C1</option>
+              </select>
+              <button type="submit" class="btn btn-primary btn-sm" id="reqSubmitBtn">ส่งคำแนะนำ</button>
+            </form>
+            <div id="myWordRequestsList" class="mt-3 text-xs text-muted"></div>
+          </div>
+
+          <div class="vocab-grid" id="vocabGrid"></div>
+          <div id="vocabEmpty" class="card center" style="display:none;padding:34px;">ไม่พบคำศัพท์ที่ตรงกับการค้นหา</div>
+          <div class="pagination" id="bankPagination"></div>
+        </section>
+
+        <!-- TAB 3: PRACTICE & ALL QUIZZES -->
+        <section id="tab-practice" class="tab-panel">
+          <div class="card mb-3">
+            <div class="flex-between mb-2">
+              <div class="font-bold text-sm">1) เลือกระดับที่ต้องการฝึก (ระดับที่ยังไม่ผ่านจะถูกล็อก 🔒)</div>
+              <button type="button" class="btn btn-primary btn-sm" id="btnOpenExamShortcut">🎓 สอบเลื่อนระดับ</button>
+            </div>
+            <div class="chips mb-3" id="studyLevelChips"></div>
+
+            <div class="font-bold text-sm mb-2">2) เลือกโหมดฝึกและแบบทดสอบ</div>
+            <div class="chips" id="studyModeChips">
+              <button type="button" class="chip active" data-sm="fc">🃏 Flashcards SM-2</button>
+              <button type="button" class="chip" data-sm="en2th">🇬🇧→🇹🇭 ความหมาย (EN→TH)</button>
+              <button type="button" class="chip" data-sm="th2en">🇹🇭→🇬🇧 ความหมาย (TH→EN)</button>
+              <button type="button" class="chip" data-sm="sentence">🧩 เรียงประโยค</button>
+              <button type="button" class="chip" data-sm="pron">🎙️ การออกเสียง</button>
+              <button type="button" class="chip" data-sm="howread">🗣️ วิธีออกเสียง (IPA/อ่านไทย)</button>
+              <button type="button" class="chip" data-sm="pos">🏷️ ประเภทของคำ (POS)</button>
+            </div>
+          </div>
+
+          <div id="studyGuestNote" class="callout callout-info mb-3" style="display:none;">
+            คุณกำลังใช้งานแบบผู้เยี่ยมชม — ลองฝึก A1 ได้เลย แต่หากต้องการบันทึกความคืบหน้า นับวันเข้าเรียน และปลดล็อกระดับ A2–C1 กรุณาเข้าสู่ระบบก่อนครับ
+          </div>
+
+          <div id="studyStage"></div>
+        </section>
+
+        <!-- TAB 4: GUIDE -->
+        <section id="tab-guide" class="tab-panel">
+          <div class="chips mb-3">
+            <button type="button" class="chip active" id="gTab1">🏷️ ประเภทของคำทั้ง 13 แบบ (POS)</button>
+            <button type="button" class="chip" id="gTab2">🗣️ วิธีออกเสียง &amp; สัญลักษณ์ IPA</button>
+          </div>
+          <div id="guidePosGrid" class="grid-2"></div>
+          <div id="guideIpaWrap" style="display:none;">
+            <div class="card mb-3">
+              <h3 style="margin:0 0 8px;">หลักการอ่านเครื่องหมายสำคัญใน IPA</h3>
+              <div class="grid-3">
+                <div class="card card-sm" style="background:var(--bg-surface-2);">
+                  <strong>/ˈ/ เน้นเสียงหนัก (Primary Stress)</strong>
+                  <div class="text-xs text-muted mt-2">พยางค์หลัง /ˈ/ ออกเสียงหนักและชัด เช่น <span class="ipa-tag">/əˈbɪl.ə.ti/</span> → อะ-<strong>บิ</strong>-ละ-ที</div>
+                </div>
+                <div class="card card-sm" style="background:var(--bg-surface-2);">
+                  <strong>/ˌ/ เน้นเสียงรอง (Secondary Stress)</strong>
+                  <div class="text-xs text-muted mt-2">เน้นเบา ๆ รองลงมา เช่น <span class="ipa-tag">/ˌek.spəˈteɪ.ʃən/</span></div>
+                </div>
+                <div class="card card-sm" style="background:var(--bg-surface-2);">
+                  <strong>/ː/ เสียงยาว และ /ə/ เสียงสั้นเบา</strong>
+                  <div class="text-xs text-muted mt-2"><strong>/ː/</strong> = ลากเสียงยาว เช่น /siː/ (ซี) • <strong>/ə/</strong> = ออกเสียงเบา "อะ/เออะ"</div>
+                </div>
+              </div>
+            </div>
+            <div id="guideIpaGrid" class="grid-2"></div>
+          </div>
+        </section>
+
+        <!-- TAB 5: ACCOUNT & SETTINGS -->
+        <section id="tab-account" class="tab-panel">
+          <div class="grid-2">
+            <div class="card" id="accGuestCard">
+              <div class="chips mb-3">
+                <button type="button" class="chip active" id="authTabLogin">เข้าสู่ระบบ</button>
+                <button type="button" class="chip" id="authTabReg">สมัครบัญชีใหม่</button>
+              </div>
+              <form id="loginForm" class="form-stack">
+                <div><label class="label" for="liUser">ชื่อผู้ใช้ (Username)</label><input id="liUser" class="input" autocomplete="username" placeholder="a-z, 0-9 อย่างน้อย 3 ตัว" required /></div>
+                <div><label class="label" for="liPw">รหัสผ่าน</label><input id="liPw" class="input" type="password" autocomplete="current-password" required /></div>
+                <button type="submit" class="btn btn-primary" id="liBtn">🔐 เข้าสู่ระบบ</button>
+              </form>
+              <form id="regForm" class="form-stack" style="display:none;">
+                <div><label class="label" for="rgUser">ชื่อผู้ใช้ (Username — ใช้ล็อกอิน)</label><input id="rgUser" class="input" autocomplete="username" placeholder="เช่น somchai_99 (a-z, 0-9)" required /></div>
+                <div><label class="label" for="rgName">ชื่อที่แสดง</label><input id="rgName" class="input" placeholder="เช่น สมชาย" required /></div>
+                <div><label class="label" for="rgPw">รหัสผ่าน (อย่างน้อย 6 ตัว)</label><input id="rgPw" class="input" type="password" autocomplete="new-password" minlength="6" required /></div>
+                <button type="submit" class="btn btn-emerald" id="rgBtn">✨ สร้างบัญชีผู้เรียน</button>
+              </form>
+              <p class="text-xs text-muted mt-3">ไม่ต้องใช้อีเมลหรือเบอร์โทร • รหัสผ่านถูกเก็บแบบแฮช SHA-256 + Salt</p>
+            </div>
+
+            <div class="card" id="accUserCard" style="display:none;">
+              <div class="flex-between mb-3">
+                <div>
+                  <h3 style="margin:0;" id="profName">-</h3>
+                  <div class="text-xs text-muted">@<span id="profUsername">-</span></div>
+                </div>
+                <button type="button" class="btn btn-rose btn-sm" id="logoutBtn">🚪 ออกจากระบบ</button>
+              </div>
+              <div class="grid-2 mb-3">
+                <div class="card card-sm" style="background:var(--bg-surface-2);">
+                  <div class="text-xs text-muted">ระดับที่ปลดล็อกแล้ว</div>
+                  <div class="font-bold mt-2" id="profUnlocked">A1</div>
+                </div>
+                <div class="card card-sm" style="background:var(--bg-surface-2);">
+                  <div class="text-xs text-muted">เข้าใช้งานทั้งหมด</div>
+                  <div class="font-bold mt-2" id="profDays">0 วัน</div>
+                </div>
+              </div>
+              <button type="button" class="btn btn-primary btn-sm mb-3" id="accPlacementBtn">🎯 ทดสอบวัดระดับใหม่</button>
+              <details>
+                <summary class="text-xs font-bold" style="cursor:pointer;color:var(--primary);">🔑 เปลี่ยนรหัสผ่าน / ชื่อที่แสดง</summary>
+                <form id="dispNameForm" class="form-stack mt-2 mb-3">
+                  <input id="newDispName" class="input" placeholder="ชื่อที่แสดงใหม่" required />
+                  <button type="submit" class="btn btn-secondary btn-sm">บันทึกชื่อที่แสดง</button>
+                </form>
+                <form id="changePwForm" class="form-stack">
+                  <input id="cpOld" class="input" type="password" placeholder="รหัสผ่านเดิม" required />
+                  <input id="cpNew" class="input" type="password" placeholder="รหัสผ่านใหม่ (อย่างน้อย 6 ตัว)" minlength="6" required />
+                  <button type="submit" class="btn btn-secondary btn-sm">เปลี่ยนรหัสผ่าน</button>
+                </form>
+              </details>
+            </div>
+
+            <div class="card">
+              <h3 style="margin:0 0 12px;font-size:16px;">🔊 ตั้งค่าเสียงอ่านและเป้าหมาย</h3>
+              <div class="grid-2 mb-3">
+                <div>
+                  <label class="label" for="setAccent">สำเนียงเริ่มต้น</label>
+                  <select id="setAccent" class="select">
+                    <option value="en-US">🇺🇸 American (en-US)</option>
+                    <option value="en-GB">🇬🇧 British (en-GB)</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="label" for="setSpeed">ความเร็ว: <span id="setSpeedLbl">0.95x</span></label>
+                  <input id="setSpeed" type="range" min="0.6" max="1.3" step="0.05" value="0.95" style="width:100%;" />
+                </div>
+              </div>
+              <label class="flex-gap text-sm mb-3" style="cursor:pointer;">
+                <input id="setAutoPlay" type="checkbox" /> เล่นเสียงอัตโนมัติใน Flashcards
+              </label>
+              <div class="callout callout-info text-xs">
+                ผู้เรียนสามารถค้นหาดิกชันนารีและฝึกคำศัพท์ได้ทั้งหมด ส่วนการเพิ่ม/แก้ไข/ลบคำศัพท์สงวนสิทธิ์เฉพาะบัญชี Admin เท่านั้น
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 6: ADMIN WORD MANAGER -->
+        <section id="tab-admin" class="tab-panel admin-only">
+          <div class="grid-3 mb-3">
+            <div class="card kpi-card"><span class="kpi-label">📚 คำศัพท์ทั้งหมด</span><span class="kpi-val" id="admTotalVocab">0</span><span class="kpi-sub">ในแท็บ vocab</span></div>
+            <div class="card kpi-card"><span class="kpi-label">👥 สมาชิกทั้งหมด</span><span class="kpi-val" id="admTotalUsers">0</span><span class="kpi-sub">บัญชีผู้เรียน</span></div>
+            <div class="card kpi-card"><span class="kpi-label">♻️ คำซ้ำที่ตรวจพบ</span><span class="kpi-val" style="color:var(--amber)" id="admDupCount">0</span><span class="kpi-sub">เทียบจากตัวคำศัพท์</span></div>
+          </div>
+
+          <div class="card mb-3">
+            <div class="flex-between mb-2">
+              <h3 style="margin:0;font-size:16px;">📊 จำนวนคำแยกตามระดับ</h3>
+              <button type="button" class="btn btn-primary btn-sm" id="admAddWordBtn">➕ เพิ่มทีละ 1 คำ</button>
+            </div>
+            <div class="flex-gap" id="admLevelBreakdown"></div>
+          </div>
+
+          <!-- ADMIN WORD REQUEST QUEUE -->
+          <div class="card mb-3">
+            <div class="flex-between mb-2">
+              <div>
+                <h3 style="margin:0;font-size:16px;">📥 คิวคำขอจากผู้ใช้ (word_requests)</h3>
+                <div class="text-xs text-muted">ให้ AI ตรวจคำซ้ำ เติมข้อมูล และเพิ่มเข้าคลังทีละรอบ</div>
+              </div>
+              <div class="flex-gap">
+                <button type="button" class="btn btn-secondary btn-sm" id="admRefreshReqBtn">🔄 รีเฟรชคิว</button>
+                <button type="button" class="btn btn-emerald btn-sm" id="admProcessReqBtn">🤖 ให้ AI ประมวลผลคำขอ</button>
+              </div>
+            </div>
+            <div class="tbl-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>คำที่ขอ</th>
+                    <th>ระดับแนะนำ</th>
+                    <th>ผู้ขอ</th>
+                    <th>สถานะ</th>
+                    <th>หมายเหตุ AI</th>
+                    <th>จัดการ</th>
+                  </tr>
+                </thead>
+                <tbody id="admWordRequestsBody">
+                  <tr><td colspan="6" class="text-xs text-muted center">ยังไม่มีคำขอ</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card mb-3">
+            <h3 style="margin:0 0 6px;font-size:16px;">🔑 ตั้งค่า Gemini API Key (สำหรับระบบดูแลคลังคำอัตโนมัติ)</h3>
+            <div class="text-xs text-muted mb-2" id="admGeminiStatus">สถานะ: ยังไม่ได้ตรวจสอบ</div>
+            <div class="flex-gap" style="flex-wrap:wrap;">
+              <input id="admGeminiKeyInput" class="input" type="password" autocomplete="off"
+                     style="flex:1;min-width:240px;" placeholder="วางคีย์ AIza... หรือ AQ...." />
+              <button type="button" class="btn btn-primary btn-sm" id="admSaveGeminiKeyBtn">บันทึกคีย์</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="admToggleGeminiKeyBtn">แสดง/ซ่อน</button>
+            </div>
+          </div>
+
+          <div class="card mb-3">
+            <h3 style="margin:0 0 6px;font-size:16px;">🤖 ให้ระบบหาคำศัพท์ใหม่เติมเข้าฐานข้อมูลเอง</h3>
+            <div class="grid-3 mb-2">
+              <div>
+                <label class="label" for="admAutoLevel">ระดับ CEFR</label>
+                <select id="admAutoLevel" class="select">
+                  <option value="A1">A1</option><option value="A2">A2</option>
+                  <option value="B1" selected>B1</option><option value="B2">B2</option><option value="C1">C1</option>
+                </select>
+              </div>
+              <div>
+                <label class="label" for="admAutoCount">จำนวนต่อรอบ (5–40)</label>
+                <input id="admAutoCount" class="input" type="number" min="5" max="40" value="20" />
+              </div>
+              <div>
+                <label class="label" for="admAutoTopic">หัวข้อ / หมวดคำ</label>
+                <input id="admAutoTopic" class="input" value="Oxford 5000 core vocabulary" />
+              </div>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" id="admAutoDiscoverBtn">✨ ค้นหาและเติมคำใหม่เอง</button>
+            <span id="admAutoStatus" class="text-xs text-muted ml-2"></span>
+          </div>
+
+          <div class="card mb-3">
+            <h3 style="margin:0 0 6px;font-size:16px;">📥 เพิ่มคำศัพท์หลายคำพร้อมระบบตัดคำซ้ำ</h3>
+            <p class="text-xs text-muted mb-3">รองรับรูปแบบ <code>word|pos|th|thaiRead|ipa|level</code> หรือครบ 8 ช่อง <code>|ex|exTh</code> (รองรับ .txt / .csv / .json)</p>
+
+            <div class="grid-3 mb-2">
+              <div>
+                <label class="label" for="admImportDefaultLvl">ระดับเริ่มต้น (กรณีบรรทัดไม่ระบุ)</label>
+                <select id="admImportDefaultLvl" class="select">
+                  <option value="A1">A1</option><option value="A2">A2</option>
+                  <option value="B1" selected>B1</option><option value="B2">B2</option><option value="C1">C1</option>
+                </select>
+              </div>
+              <div>
+                <label class="label" for="admImportMatchBy">เกณฑ์ตรวจคำซ้ำ</label>
+                <select id="admImportMatchBy" class="select">
+                  <option value="word">เทียบเฉพาะคำศัพท์ (word)</option>
+                  <option value="word_pos">เทียบคำศัพท์ + ชนิดคำ (word + pos)</option>
+                </select>
+              </div>
+              <div>
+                <label class="label" for="admImportMode">เมื่อเจอคำที่มีอยู่แล้ว</label>
+                <select id="admImportMode" class="select">
+                  <option value="skip">ตัดทิ้ง / ข้ามคำซ้ำ (ปลอดภัยสุด)</option>
+                  <option value="update">อัปเดตทับคำเดิม (คง id + เก็บประโยคเก่าไว้)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="flex-gap mb-2">
+              <button type="button" class="btn btn-secondary btn-sm" id="admFillSampleBtn">วางตัวอย่างทดสอบ</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="admClearBoxBtn">ล้างกล่อง</button>
+              <label class="btn btn-secondary btn-sm" style="cursor:pointer;">📂 อัปโหลดไฟล์<input id="admImportFile" type="file" accept=".txt,.csv,.tsv,.json" style="display:none;" /></label>
+            </div>
+
+            <textarea id="admImportBox" class="textarea" rows="8" placeholder="a, an|indefinite article|หนึ่ง, อัน, คน|อะ, แอน|/ə, æn/|A1&#10;resilient|adj.|ฟื้นตัวเร็ว, อดทน|ริ-ซิล-เยินท์|/rɪˈzɪl.jənt/|C1|She stayed resilient.|เธอยังคงเข้มแข็งและฟื้นตัวได้เร็ว"></textarea>
+
+            <div class="flex-between mt-3">
+              <span id="admImportProgress" class="text-xs font-bold" style="color:var(--primary);"></span>
+              <div class="flex-gap">
+                <button type="button" class="btn btn-secondary" id="admPreviewBtn">🔍 ตรวจสอบและตัดคำซ้ำก่อน</button>
+                <button type="button" class="btn btn-emerald" id="admCommitBtn" disabled>✅ ยืนยันบันทึกลงฐานข้อมูล</button>
+              </div>
+            </div>
+            <div id="admImportPreview" class="mt-2"></div>
+          </div>
+
+          <div class="card mb-3">
+            <div class="flex-between mb-2">
+              <h3 style="margin:0;font-size:16px;">🧹 สแกนและล้างคำซ้ำในฐานข้อมูลที่มีอยู่แล้ว</h3>
+              <div class="flex-gap">
+                <select id="admDupMatchRule" class="select" style="width:auto;">
+                  <option value="word">เทียบเฉพาะคำศัพท์</option>
+                  <option value="word_pos">เทียบคำศัพท์ + ชนิดคำ</option>
+                </select>
+                <button type="button" class="btn btn-secondary btn-sm" id="admScanDupBtn">🔍 สแกนหาคำซ้ำ</button>
+                <button type="button" class="btn btn-rose btn-sm" id="admCleanDupBtn">🧹 ล้างคำซ้ำ</button>
+              </div>
+            </div>
+            <p class="text-xs text-muted">เมื่อล้างคำซ้ำ ระบบจะเก็บแถวที่ข้อมูลครบที่สุด (มี IPA / คำอ่าน / ประโยค) และย้ายประวัติ SM-2 ของผู้เรียนไปยังแถวที่เก็บไว้ให้โดยอัตโนมัติ</p>
+            <div id="admDupResult" class="mt-2"></div>
+          </div>
+
+          <div class="card">
+            <div class="flex-between mb-2">
+              <div>
+                <h3 style="margin:0;font-size:16px;">📜 ประวัติการทำงานอัตโนมัติ (auto_log)</h3>
+                <div class="text-xs text-muted">แสดงรอบล่าสุดที่ระบบเติมประโยค เพิ่มคำศัพท์ และสร้างข้อสอบ</div>
+              </div>
+              <button type="button" class="btn btn-secondary btn-sm" id="admRefreshLogsBtn">🔄 รีเฟรช Log</button>
+            </div>
+            <div class="tbl-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>เวลา</th>
+                    <th>ระดับ</th>
+                    <th>เพิ่มคำ</th>
+                    <th>เติมประโยค</th>
+                    <th>เพิ่มข้อสอบ</th>
+                    <th>สถานะ</th>
+                    <th>รายละเอียด</th>
+                  </tr>
+                </thead>
+                <tbody id="admAutoLogBody">
+                  <tr><td colspan="7" class="text-xs text-muted center">ยังไม่มีข้อมูล</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- MOBILE BOTTOM NAV -->
+    <nav class="bottom-nav">
+      <button type="button" class="bnav-btn active" data-tab="dashboard"><span>🏠</span><span>หน้าหลัก</span></button>
+      <button type="button" class="bnav-btn" data-tab="bank"><span>📚</span><span>ดิกฯ</span></button>
+      <button type="button" class="bnav-btn" data-tab="practice"><span>🧠</span><span>ฝึกฝน</span><span class="bnav-dot" id="bnavDot" style="display:none"></span></button>
+      <button type="button" class="bnav-btn" data-tab="guide"><span>📖</span><span>คู่มือ</span></button>
+      <button type="button" class="bnav-btn" data-tab="account"><span>👤</span><span>บัญชี</span></button>
+      <button type="button" class="bnav-btn admin-only" data-tab="admin"><span>🛠️</span><span>แอดมิน</span></button>
+    </nav>
+  </div>
+
+  <!-- MODAL: WORD DETAIL -->
+  <div class="modal-backdrop" id="wordViewModal">
+    <div class="modal" style="max-width:500px;">
+      <div class="flex-between mb-2">
+        <span class="badge" id="wvLevel">A1</span>
+        <div class="flex-gap">
+          <button type="button" class="btn btn-secondary btn-sm admin-only" id="wvEditBtn">✏️ แก้ไข</button>
+          <button type="button" class="star-btn" id="wvStarBtn" title="ติดดาว">☆</button>
+          <button type="button" class="icon-btn" id="wvCloseBtn">✕</button>
+        </div>
+      </div>
+      <div class="center mb-3" style="padding:10px 0;">
+        <div style="font-size:30px;font-weight:800;" id="wvWord">-</div>
+        <div class="flex-gap mt-2" style="justify-content:center;">
+          <span class="thai-read" id="wvRead" style="display:none;"></span>
+          <span class="ipa-tag" id="wvIpa"></span>
+        </div>
+        <div class="flex-gap mt-3" style="justify-content:center;">
+          <button type="button" class="btn btn-secondary btn-sm" id="wvUS">🇺🇸 US</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="wvUK">🇬🇧 UK</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="wvSlow">🐢 ช้า</button>
+        </div>
+      </div>
+      <div class="flex-gap mb-2" id="wvPosPills"></div>
+      <div class="pos-explain-inline mb-3" id="wvPosExplain"></div>
+      <div style="font-size:18px;font-weight:800;color:var(--primary-text);" id="wvTh"></div>
+      <div class="ex-box mt-3" id="wvExWrap" style="display:none;">
+        <div class="flex-between" style="align-items:flex-start;">
+          <strong id="wvEx" style="flex:1;"></strong>
+          <button type="button" class="btn btn-secondary btn-sm" style="padding:3px 7px;" id="wvExAudio">🔊</button>
+        </div>
+        <div class="text-xs text-muted mt-2" id="wvExTh"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: ADMIN ADD/EDIT WORD -->
+  <div class="modal-backdrop" id="adminWordModal">
+    <div class="modal" style="max-width:560px;">
+      <div class="flex-between mb-3">
+        <h3 style="margin:0;" id="awmTitle">เพิ่มคำศัพท์ใหม่</h3>
+        <button type="button" class="icon-btn" id="awmCloseBtn">✕</button>
+      </div>
+      <form id="awmForm" class="form-stack">
+        <input type="hidden" id="awmId" />
+        <div class="grid-2">
+          <div><label class="label" for="awmWord">คำศัพท์ภาษาอังกฤษ *</label><input id="awmWord" class="input" required /></div>
+          <div><label class="label" for="awmTh">ความหมายภาษาไทย *</label><input id="awmTh" class="input" required /></div>
+        </div>
+        <div class="grid-3">
+          <div><label class="label" for="awmPos">ชนิดคำ (POS)</label><input id="awmPos" class="input" placeholder="n., v., adj." /></div>
+          <div><label class="label" for="awmLevel">ระดับ CEFR</label><select id="awmLevel" class="select"><option value="A1">A1</option><option value="A2">A2</option><option value="B1">B1</option><option value="B2">B2</option><option value="C1">C1</option></select></div>
+          <div><label class="label" for="awmRead">คำอ่านไทย</label><input id="awmRead" class="input" /></div>
+        </div>
+        <div class="grid-2">
+          <div><label class="label" for="awmIpa">IPA</label><input id="awmIpa" class="input" placeholder="/əˈbɪl.ə.ti/" /></div>
+          <div><label class="label" for="awmEx">ประโยคตัวอย่าง (EN)</label><input id="awmEx" class="input" /></div>
+        </div>
+        <div><label class="label" for="awmExTh">คำแปลประโยคตัวอย่าง (TH)</label><input id="awmExTh" class="input" /></div>
+        <div class="flex-between mt-2">
+          <button type="button" class="btn btn-rose btn-sm" id="awmDeleteBtn" style="display:none;">🗑️ ลบคำนี้</button>
+          <div class="flex-gap">
+            <button type="button" class="btn btn-secondary btn-sm" id="awmCancelBtn">ยกเลิก</button>
+            <button type="submit" class="btn btn-primary btn-sm" id="awmSaveBtn">💾 บันทึก</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: AUTO LOG DETAIL -->
+  <div class="modal-backdrop" id="autoLogDetailModal">
+    <div class="modal" style="max-width:620px;">
+      <div class="flex-between mb-3">
+        <h3 style="margin:0;" id="aldmTitle">รายละเอียดรอบการทำงาน</h3>
+        <button type="button" class="icon-btn" id="aldmCloseBtn">✕</button>
+      </div>
+      <div id="aldmBody" class="text-sm"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: POS INFO -->
+  <div class="modal-backdrop" id="posModal">
+    <div class="modal" style="max-width:460px;">
+      <div class="flex-between mb-2">
+        <h3 style="margin:0;" id="pmTitle">คำอธิบายชนิดคำ</h3>
+        <button type="button" class="icon-btn" id="pmCloseBtn">✕</button>
+      </div>
+      <div id="pmBody" class="text-sm"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: PLACEMENT / LEVEL-UP EXAM -->
+  <div class="modal-backdrop" id="examModal">
+    <div class="modal" style="max-width:600px;">
+      <div class="flex-between mb-3">
+        <h3 style="margin:0;" id="exModalTitle">แบบทดสอบ</h3>
+        <button type="button" class="icon-btn" id="exCloseBtn">✕</button>
+      </div>
+      <div id="exModalBody"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: DAILY GOAL -->
+  <div class="modal-backdrop" id="goalModal">
+    <div class="modal" style="max-width:340px;">
+      <div class="flex-between mb-3">
+        <h3 style="margin:0;">เป้าหมายทบทวนต่อวัน</h3>
+        <button type="button" class="icon-btn" id="gmCloseBtn">✕</button>
+      </div>
+      <label class="label" for="gmInput">จำนวนคำต่อวัน (5 – 200)</label>
+      <input id="gmInput" class="input" type="number" min="5" max="200" value="20" />
+      <div class="flex-gap mt-3" style="justify-content:flex-end;">
+        <button type="button" class="btn btn-primary btn-sm" id="gmSaveBtn">บันทึก</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-wrap" id="toastWrap"></div>
+
+  <script>
+    (async function loadGitHubPagesBundle() {
+      const stripTags = (txt) => txt
+        .replace(/^\s*<style[^>]*>|<\/style>\s*$/gi, '')
+        .replace(/^\s*<script[^>]*>|<\/script>\s*$/gi, '');
+
+      async function fetchPart(file) {
+        const res = await fetch('./' + file, { cache: 'no-store' });
+        if (!res.ok) throw new Error('โหลด ' + file + ' ไม่สำเร็จ');
+        return stripTags(await res.text());
+      }
+
+      try {
+        const [css, guides, core, study, admin] = await Promise.all([
+          fetchPart('styles.html'),
+          fetchPart('data_guides.html'),
+          fetchPart('app_core.html'),
+          fetchPart('app_study.html'),
+          fetchPart('app_admin.html')
+        ]);
+
+        const styleSlot = document.getElementById('wfStylesSlot');
+        if (styleSlot) styleSlot.textContent = css;
+
+        [guides, core, study, admin].forEach((code) => {
+          const s = document.createElement('script');
+          s.textContent = code;
+          document.body.appendChild(s);
+        });
+
+        if ('serviceWorker' in navigator && location.protocol === 'https:') {
+          navigator.serviceWorker.register('./sw.js').catch(() => {});
+        }
+      } catch (err) {
+        const wrap = document.getElementById('toastWrap');
+        if (wrap) {
+          wrap.innerHTML = `<div class="toast">⚠️ โหลดไฟล์หน้าเว็บไม่สำเร็จ: ${String(err.message || err)}</div>`;
+        }
+      }
+    })();
+  </script>
+</body>
+</html>
