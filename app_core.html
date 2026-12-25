@@ -1,6 +1,6 @@
 <script>
   // =========================================================
-  // app_core.html — สะพานเรียก Apps Script / API, บัญชีผู้ใช้, UI หลัก, Dashboard, ชุมชนผู้เรียน (GitHub Pages)
+  // app_core.html — สะพานเรียก Apps Script / API, บัญชีผู้ใช้, UI หลัก, Dashboard, ชุมชนผู้เรียน, แจ้งเตือน (GitHub Pages)
   // =========================================================
   const TOKEN_KEY = 'wf_session_token_v1';
   const GAS_EXEC_URL = 'https://script.google.com/macros/s/AKfycbx0ByfKP5gdeSvfpRd4lVPikv5sRLONRBsG4TWz6N_PIanLw4ubPf3fg0BiEm6wEPoA/exec';
@@ -12,6 +12,8 @@
     vocab: [],
     recentAdded: [],
     myRequests: [],
+    notifications: [],
+    unreadNotifs: 0,
     progress: {},
     recentDays: [],
     unlockConfig: { MIN_PRACTICED_RATIO: 0.5, MIN_PRACTICED_CAP: 10, EXAM_QUESTION_COUNT: 10, EXAM_PASS_PCT: 70 },
@@ -22,6 +24,7 @@
   let currentStudyLevel = 'A1';
   let currentStudyMode = 'fc';
   let viewingWordId = '';
+  let notifPollTimer = null;
 
   function readToken_() { try { return localStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return ''; } }
   function saveToken_(t) { try { if (t) localStorage.setItem(TOKEN_KEY, t); else localStorage.removeItem(TOKEN_KEY); } catch (e) {} }
@@ -78,6 +81,10 @@
       togglePostLikeWeb: () => ({ token: args[0], postId: args[1] }),
       addCommentWeb: () => ({ token: args[0], postId: args[1], content: args[2] }),
       deletePostWeb: () => ({ token: args[0], postId: args[1] }),
+
+      // Notification routes
+      getMyNotificationsWeb: () => ({ token: args[0] }),
+      markNotificationsReadWeb: () => ({ token: args[0] }),
 
       // Admin routes
       adminGetOverviewWeb: () => ({ token: args[0] }),
@@ -150,7 +157,9 @@
     getRecentAdded: (limit) => callOptionalApi_('getRecentAddedVocabPublic', limit || 24),
     submitWordRequest: (word, levelHint) => callApi('submitWordRequest', appState.token, word, levelHint),
     getMyRequests: () => callApi('getMyWordRequests', appState.token),
-    deleteMyRequest: (requestId) => callApi('deleteMyWordRequest', appState.token, requestId)
+    deleteMyRequest: (requestId) => callApi('deleteMyWordRequest', appState.token, requestId),
+    getNotifications: () => callOptionalApi_('getMyNotificationsWeb', appState.token),
+    markNotificationsRead: () => callOptionalApi_('markNotificationsReadWeb', appState.token)
   };
 
   function bindId_(id, eventProp, handler) {
@@ -262,6 +271,9 @@
       appState.progress = {};
       appState.recentDays = [];
       appState.myRequests = [];
+      appState.notifications = [];
+      appState.unreadNotifs = 0;
+      updateNotifBadge_();
       saveToken_('');
       toast('🔒 เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่อีกครั้ง');
       setGateStateSafe_(false, 'เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่อีกครั้ง');
@@ -309,6 +321,72 @@
     } catch (err) {
       if (!handleAuthError(err)) toast('⚠️ บันทึกความคืบหน้าไม่สำเร็จ: ' + err.message);
     }
+  }
+
+  // ---------- NOTIFICATIONS (กระดิ่งแจ้งเตือน) ----------
+  function updateNotifBadge_() {
+    const badge = document.getElementById('notifBadge');
+    if (!badge) return;
+    const count = Number(appState.unreadNotifs || 0);
+    if (count > 0) {
+      badge.textContent = count > 99 ? '99+' : String(count);
+      badge.style.display = 'inline-block';
+    } else {
+      badge.style.display = 'none';
+    }
+  }
+
+  function renderNotificationsList_() {
+    const box = document.getElementById('notifList');
+    if (!box) return;
+    const items = Array.isArray(appState.notifications) ? appState.notifications : [];
+    if (!items.length) {
+      box.innerHTML = '<div class="center text-xs text-muted" style="padding:18px 0;">ยังไม่มีการแจ้งเตือน</div>';
+      return;
+    }
+    box.innerHTML = items.map((n) => {
+      const icon = n.type === 'like' ? '👍' : (n.type === 'comment' ? '💬' : '🔔');
+      const timeStr = n.createdAt ? new Date(n.createdAt).toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' }) : '';
+      return `
+        <div class="notif-item ${n.isRead ? '' : 'unread'}" data-notif-type="${esc(n.type || '')}">
+          <div><strong>${icon} ${esc(n.message || '')}</strong></div>
+          <div class="text-xs text-muted mt-1">${esc(timeStr)}</div>
+        </div>`;
+    }).join('');
+  }
+
+  async function refreshNotifications_(showToast) {
+    if (!appState.token || !appState.user) return;
+    try {
+      const res = await Api.getNotifications();
+      if (res && Array.isArray(res.items)) {
+        appState.notifications = res.items;
+        appState.unreadNotifs = Number(res.unreadCount || 0);
+        updateNotifBadge_();
+        renderNotificationsList_();
+        if (showToast) toast('🔄 อัปเดตการแจ้งเตือนแล้ว');
+      }
+    } catch (_) {}
+  }
+
+  async function openNotificationsModal_() {
+    const modal = document.getElementById('notifModal');
+    if (!modal) return;
+    modal.classList.add('open');
+    await refreshNotifications_(false);
+    if (appState.unreadNotifs > 0) {
+      await Api.markNotificationsRead();
+      appState.unreadNotifs = 0;
+      appState.notifications = appState.notifications.map((n) => Object.assign({}, n, { isRead: true }));
+      updateNotifBadge_();
+    }
+  }
+
+  function startNotifPolling_() {
+    if (notifPollTimer) clearInterval(notifPollTimer);
+    notifPollTimer = setInterval(() => {
+      if (appState.user && appState.token) refreshNotifications_(false);
+    }, 60000);
   }
 
   function renderRecentAddedVocab_() {
@@ -473,7 +551,10 @@
       refreshCommunityFeeds_(false);
     }
     if (tab === 'practice' && typeof renderPracticeShell === 'function') renderPracticeShell();
-    if (tab === 'community') loadCommunityFeed();
+    if (tab === 'community') {
+      loadCommunityFeed();
+      refreshNotifications_(false);
+    }
     if (tab === 'account') renderAccountPanel();
     if (tab === 'admin' && typeof renderAdminPanel === 'function') renderAdminPanel();
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -612,6 +693,7 @@
     syncPrefsUI();
     renderAccountPanel();
     renderDashboard();
+    updateNotifBadge_();
     setGateStateSafe_(Boolean(appState.user));
     if (!appState.user) return;
     renderRecentAddedVocab_();
@@ -629,6 +711,8 @@
       appState.vocab = [];
       appState.progress = {};
       appState.recentDays = [];
+      appState.notifications = [];
+      appState.unreadNotifs = 0;
       setGateStateSafe_(false);
       renderAllUI();
       return;
@@ -670,6 +754,8 @@
       setGateStateSafe_(true);
       if (showToast) toast(`✅ โหลดคำศัพท์ ${appState.vocab.length} คำเรียบร้อย`);
       refreshCommunityFeeds_(false);
+      refreshNotifications_(false);
+      startNotifPolling_();
     } catch (err) {
       if (!handleAuthError(err)) {
         setGateStateSafe_(false, err.message || 'ตรวจสอบบัญชีไม่สำเร็จ');
@@ -700,6 +786,17 @@
         </div>`).join('');
     }
   }
+
+  // Notification modal bindings
+  bindId_('notifBtn', 'onclick', openNotificationsModal_);
+  bindId_('notifRefreshBtn', 'onclick', () => refreshNotifications_(true));
+  bindId_('notifCloseBtn', 'onclick', () => {
+    const m = document.getElementById('notifModal');
+    if (m) m.classList.remove('open');
+  });
+  bindId_('notifModal', 'onclick', (e) => {
+    if (e.target.id === 'notifModal') e.target.classList.remove('open');
+  });
 
   // Auth & Preference bindings
   bindId_('authTabLogin', 'onclick', () => {
@@ -770,6 +867,8 @@
     setGateStateSafe_(false);
     try { await Api.logout(); } catch (e) {}
     appState.token = ''; appState.user = null; appState.vocab = []; appState.progress = {}; appState.recentDays = []; appState.myRequests = [];
+    appState.notifications = []; appState.unreadNotifs = 0;
+    if (notifPollTimer) { clearInterval(notifPollTimer); notifPollTimer = null; }
     saveToken_(''); currentStudyLevel = 'A1';
     activeTab = 'dashboard';
     toast('🚪 ออกจากระบบเรียบร้อย');
@@ -868,6 +967,15 @@
   });
 
   document.addEventListener('click', async (e) => {
+    const notifItem = e.target.closest('.notif-item');
+    if (notifItem) {
+      const t = notifItem.dataset.notifType;
+      const m = document.getElementById('notifModal');
+      if (m) m.classList.remove('open');
+      if (t === 'like' || t === 'comment') switchTab('community');
+      return;
+    }
+
     const delBtn = e.target.closest('[data-del-my-req]');
     if (delBtn) {
       e.stopPropagation();
