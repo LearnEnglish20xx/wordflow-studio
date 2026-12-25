@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="th" class="light">
+<html lang="th" class="light auth-locked">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -7,9 +7,106 @@
   <link rel="manifest" href="./manifest.json" />
   <title>WordFlow Studio — LearnEnglishByYourSelf</title>
   <style id="wfStylesSlot"></style>
+  <style>
+    html.auth-locked body { overflow: hidden; }
+    html.auth-locked .app-shell,
+    html.auth-locked .modal-backdrop { display: none !important; }
+    .auth-gate {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: radial-gradient(circle at top, rgba(37, 99, 235, 0.16), transparent 55%), var(--bg-body, #0f172a);
+    }
+    .auth-card {
+      width: 100%;
+      max-width: 400px;
+      background: var(--bg-surface, #111827);
+      color: var(--text-main, #f8fafc);
+      border: 1px solid var(--border-color, rgba(148, 163, 184, 0.22));
+      border-radius: 18px;
+      padding: 28px 24px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+    }
+    .auth-brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .auth-brand h2 { margin: 0; font-size: 19px; font-weight: 800; }
+    .auth-brand p { margin: 2px 0 0; font-size: 12.5px; opacity: 0.75; }
+    .auth-msg {
+      display: none;
+      margin-bottom: 12px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 13px;
+      background: rgba(244, 63, 94, 0.14);
+      border: 1px solid rgba(244, 63, 94, 0.35);
+      color: #fda4af;
+    }
+  </style>
 </head>
 <body>
-  <div class="app-shell">
+  <!-- AUTH GATE: บังคับ Login ก่อนจึงจะเห็นตัวแอป -->
+  <div id="authGate" class="auth-gate">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <div class="brand-logo">WF</div>
+        <div>
+          <h2>WordFlow Studio</h2>
+          <p>LearnEnglishByYourSelf</p>
+        </div>
+      </div>
+
+      <div id="gateMsg" class="auth-msg"></div>
+
+      <div class="chips mb-3">
+        <button type="button" class="chip active" id="gateTabLogin">เข้าสู่ระบบ</button>
+        <button type="button" class="chip" id="gateTabReg">สมัครบัญชีใหม่</button>
+      </div>
+
+      <form id="gateLoginForm" class="form-stack">
+        <div>
+          <label class="label" for="gateLiUser">ชื่อผู้ใช้ (Username)</label>
+          <input id="gateLiUser" class="input" autocomplete="username" placeholder="a-z, 0-9 อย่างน้อย 3 ตัว" required />
+        </div>
+        <div>
+          <label class="label" for="gateLiPw">รหัสผ่าน</label>
+          <input id="gateLiPw" class="input" type="password" autocomplete="current-password" required />
+        </div>
+        <button type="submit" class="btn btn-primary" id="gateLiBtn">🔐 เข้าสู่ระบบ</button>
+      </form>
+
+      <form id="gateRegForm" class="form-stack" style="display:none;">
+        <div>
+          <label class="label" for="gateRgUser">ชื่อผู้ใช้ (Username)</label>
+          <input id="gateRgUser" class="input" autocomplete="username" placeholder="เช่น somchai_99 (a-z, 0-9)" required />
+        </div>
+        <div>
+          <label class="label" for="gateRgName">ชื่อที่แสดง</label>
+          <input id="gateRgName" class="input" placeholder="เช่น สมชาย" required />
+        </div>
+        <div>
+          <label class="label" for="gateRgPw">รหัสผ่าน (อย่างน้อย 6 ตัว)</label>
+          <input id="gateRgPw" class="input" type="password" autocomplete="new-password" minlength="6" required />
+        </div>
+        <button type="submit" class="btn btn-emerald" id="gateRgBtn">✨ สร้างบัญชีผู้เรียน</button>
+      </form>
+
+      <div class="flex-between mt-3 text-xs text-muted">
+        <span>ต้องเข้าสู่ระบบก่อนใช้งานทุกส่วน</span>
+        <button type="button" class="icon-btn" id="gateThemeBtn" title="สลับโหมดมืด/สว่าง">🌙</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- APP SHELL: ซ่อนไว้จนกว่าจะ Login ผ่าน -->
+  <div class="app-shell" style="display:none;">
     <!-- DESKTOP SIDEBAR -->
     <aside class="sidebar">
       <div class="brand">
@@ -28,7 +125,7 @@
         <button type="button" class="nav-btn admin-only" data-tab="admin"><span>🛠️</span> จัดการคลังคำ (Admin)</button>
       </nav>
       <div class="sidebar-footer">
-        <div id="sidebarUserText">👤 ผู้เยี่ยมชม (ยังไม่เข้าสู่ระบบ)</div>
+        <div id="sidebarUserText">👤 กำลังตรวจสอบบัญชี...</div>
         <div id="sidebarLevelText">ระดับปลดล็อก: A1</div>
         <div id="sidebarWordCount">คลังคำศัพท์: 0 คำ</div>
       </div>
@@ -42,7 +139,7 @@
           <h2 class="page-title" id="pageTitle">หน้าหลัก</h2>
         </div>
         <div class="topbar-actions">
-          <button type="button" class="user-pill" id="headerAuthBtn">👤 เข้าสู่ระบบ</button>
+          <button type="button" class="user-pill" id="headerAuthBtn">👤 บัญชีของฉัน</button>
           <span class="pill-stat hide-mobile" id="headerDaysPill">📅 0 วัน</span>
           <span class="pill-stat hide-mobile" id="headerStreakPill">🔥 0</span>
           <button type="button" class="btn btn-secondary btn-sm" id="installAppBtn" style="display:none;">📲 ติดตั้งแอป</button>
@@ -64,7 +161,7 @@
                 <p style="margin:0;font-size:13.5px;opacity:0.92;">ค้นหาดิกชันนารีได้ฟรีทุกระดับ เริ่มฝึกจาก A1 แล้วสอบปลดล็อกสู่ C1 พร้อมบันทึกวันเข้าเรียนในบัญชีส่วนตัว</p>
                 <div class="flex-gap mt-3">
                   <button type="button" class="btn btn-white btn-sm" id="heroPlacementBtn">🎯 ทดสอบวัดระดับ (Placement Test)</button>
-                  <button type="button" class="btn btn-glass btn-sm" id="heroLoginBtn">🔐 สมัคร / เข้าสู่ระบบ</button>
+                  <button type="button" class="btn btn-glass btn-sm" id="heroLoginBtn">👤 จัดการบัญชี</button>
                 </div>
               </div>
               <div class="hero-goal-box">
@@ -94,7 +191,7 @@
           <div class="card mb-4">
             <div class="flex-between mb-2">
               <h3 style="margin:0;font-size:15.5px;">📅 บันทึกการเข้าเรียน 14 วันล่าสุด</h3>
-              <span class="text-xs text-muted" id="attNote">เข้าสู่ระบบเพื่อบันทึกวันเข้าใช้งานอัตโนมัติ</span>
+              <span class="text-xs text-muted" id="attNote">บันทึกวันเข้าใช้งานอัตโนมัติ</span>
             </div>
             <div class="days-strip" id="daysStrip"></div>
           </div>
@@ -146,7 +243,6 @@
             <div class="chips" id="bankChips"></div>
           </div>
 
-          <!-- RECENTLY ADDED VOCAB FEED (PUBLIC READ-ONLY) -->
           <div class="card mb-3" id="recentAddedBox">
             <div class="flex-between mb-2">
               <div>
@@ -160,7 +256,6 @@
             </div>
           </div>
 
-          <!-- USER WORD REQUESTS (SUGGEST WORD FOR AI) -->
           <div class="card mb-3" id="wordRequestCard">
             <div class="flex-between mb-2">
               <div>
@@ -206,10 +301,6 @@
             </div>
           </div>
 
-          <div id="studyGuestNote" class="callout callout-info mb-3" style="display:none;">
-            คุณกำลังใช้งานแบบผู้เยี่ยมชม — ลองฝึก A1 ได้เลย แต่หากต้องการบันทึกความคืบหน้า นับวันเข้าเรียน และปลดล็อกระดับ A2–C1 กรุณาเข้าสู่ระบบก่อนครับ
-          </div>
-
           <div id="studyStage"></div>
         </section>
 
@@ -245,7 +336,7 @@
         <!-- TAB 5: ACCOUNT & SETTINGS -->
         <section id="tab-account" class="tab-panel">
           <div class="grid-2">
-            <div class="card" id="accGuestCard">
+            <div class="card" id="accGuestCard" style="display:none;">
               <div class="chips mb-3">
                 <button type="button" class="chip active" id="authTabLogin">เข้าสู่ระบบ</button>
                 <button type="button" class="chip" id="authTabReg">สมัครบัญชีใหม่</button>
@@ -264,7 +355,7 @@
               <p class="text-xs text-muted mt-3">ไม่ต้องใช้อีเมลหรือเบอร์โทร • รหัสผ่านถูกเก็บแบบแฮช SHA-256 + Salt</p>
             </div>
 
-            <div class="card" id="accUserCard" style="display:none;">
+            <div class="card" id="accUserCard">
               <div class="flex-between mb-3">
                 <div>
                   <h3 style="margin:0;" id="profName">-</h3>
@@ -338,7 +429,6 @@
             <div class="flex-gap" id="admLevelBreakdown"></div>
           </div>
 
-          <!-- ADMIN WORD REQUEST QUEUE -->
           <div class="card mb-3">
             <div class="flex-between mb-2">
               <div>
@@ -396,7 +486,7 @@
               </div>
               <div>
                 <label class="label" for="admAutoTopic">หัวข้อ / หมวดคำ</label>
-                <input id="admAutoTopic" class="input" value="Oxford 5000 core vocabulary" />
+                <input id="admAutoTopic" class="input" value="general English vocabulary" />
               </div>
             </div>
             <div class="flex-gap" style="flex-wrap:wrap;align-items:center;">
@@ -636,6 +726,109 @@
   <div class="toast-wrap" id="toastWrap"></div>
 
   <script>
+    (function initAuthGateDom() {
+      const gate = document.getElementById('authGate');
+      const shell = document.querySelector('.app-shell');
+      const msgBox = document.getElementById('gateMsg');
+      const tabLogin = document.getElementById('gateTabLogin');
+      const tabReg = document.getElementById('gateTabReg');
+      const loginForm = document.getElementById('gateLoginForm');
+      const regForm = document.getElementById('gateRegForm');
+      const themeBtn = document.getElementById('gateThemeBtn');
+
+      function showGateError(text) {
+        if (!msgBox) return;
+        msgBox.textContent = text || 'เข้าสู่ระบบไม่สำเร็จ';
+        msgBox.style.display = 'block';
+      }
+      function clearGateError() {
+        if (!msgBox) return;
+        msgBox.textContent = '';
+        msgBox.style.display = 'none';
+      }
+
+      window.setAuthGateState = function (isAuthenticated) {
+        document.documentElement.classList.toggle('auth-locked', !isAuthenticated);
+        if (gate) gate.style.display = isAuthenticated ? 'none' : 'flex';
+        if (shell) shell.style.display = isAuthenticated ? '' : 'none';
+      };
+
+      window.setAuthGateState(false);
+
+      if (tabLogin && tabReg) {
+        tabLogin.addEventListener('click', function () {
+          clearGateError();
+          tabLogin.classList.add('active');
+          tabReg.classList.remove('active');
+          loginForm.style.display = '';
+          regForm.style.display = 'none';
+        });
+        tabReg.addEventListener('click', function () {
+          clearGateError();
+          tabReg.classList.add('active');
+          tabLogin.classList.remove('active');
+          regForm.style.display = '';
+          loginForm.style.display = 'none';
+        });
+      }
+
+      if (themeBtn) {
+        themeBtn.addEventListener('click', function () {
+          const t = document.getElementById('themeBtn');
+          if (t) t.click();
+          else document.documentElement.classList.toggle('dark');
+        });
+      }
+
+      function syncToAccountForm(formId, pairs) {
+        const form = document.getElementById(formId);
+        if (!form) return false;
+        Object.keys(pairs).forEach(function (id) {
+          const el = document.getElementById(id);
+          if (el) el.value = pairs[id];
+        });
+        form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+        return true;
+      }
+
+      if (loginForm) {
+        loginForm.addEventListener('submit', function (e) {
+          e.preventDefault();
+          clearGateError();
+          const u = (document.getElementById('gateLiUser').value || '').trim();
+          const p = document.getElementById('gateLiPw').value || '';
+          if (!syncToAccountForm('loginForm', { liUser: u, liPw: p })) {
+            showGateError('ไม่พบฟอร์มเข้าสู่ระบบหลัก');
+          }
+        });
+      }
+
+      if (regForm) {
+        regForm.addEventListener('submit', function (e) {
+          e.preventDefault();
+          clearGateError();
+          const u = (document.getElementById('gateRgUser').value || '').trim();
+          const n = (document.getElementById('gateRgName').value || '').trim();
+          const p = document.getElementById('gateRgPw').value || '';
+          if (!syncToAccountForm('regForm', { rgUser: u, rgName: n, rgPw: p })) {
+            showGateError('ไม่พบฟอร์มสมัครสมาชิกหลัก');
+          }
+        });
+      }
+
+      function watchAuthState() {
+        const userCard = document.getElementById('accUserCard');
+        const userText = document.getElementById('sidebarUserText');
+        const isLoggedIn = Boolean(
+          (window.CURRENT_USER && window.CURRENT_USER.username) ||
+          (userCard && userCard.style.display !== 'none' && userText && !/ยังไม่เข้าสู่ระบบ|กำลังตรวจสอบ/.test(userText.textContent || ''))
+        );
+        window.setAuthGateState(isLoggedIn);
+      }
+
+      setInterval(watchAuthState, 350);
+    })();
+
     (async function loadGitHubPagesBundle() {
       const stripTags = (txt) => txt
         .replace(/^\s*<style[^>]*>|<\/style>\s*$/gi, '')
