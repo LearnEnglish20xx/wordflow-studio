@@ -1,6 +1,6 @@
 <script>
   // =========================================================
-  // app_core.html — สะพานเรียก Apps Script / API, บัญชีผู้ใช้, UI หลัก, Dashboard (GitHub Pages)
+  // app_core.html — สะพานเรียก Apps Script / API, บัญชีผู้ใช้, UI หลัก, Dashboard, ชุมชนผู้เรียน (GitHub Pages)
   // =========================================================
   const TOKEN_KEY = 'wf_session_token_v1';
   const GAS_EXEC_URL = 'https://script.google.com/macros/s/AKfycbx0ByfKP5gdeSvfpRd4lVPikv5sRLONRBsG4TWz6N_PIanLw4ubPf3fg0BiEm6wEPoA/exec';
@@ -71,6 +71,13 @@
       submitWordRequest: () => ({ token: args[0], word: args[1], levelHint: args[2] }),
       getMyWordRequests: () => ({ token: args[0] }),
       deleteMyWordRequest: () => ({ token: args[0], requestId: args[1] }),
+
+      // Community routes
+      getCommunityFeedWeb: () => ({ token: args[0] }),
+      createPostWeb: () => ({ token: args[0], content: args[1] }),
+      togglePostLikeWeb: () => ({ token: args[0], postId: args[1] }),
+      addCommentWeb: () => ({ token: args[0], postId: args[1], content: args[2] }),
+      deletePostWeb: () => ({ token: args[0], postId: args[1] }),
 
       // Admin routes
       adminGetOverviewWeb: () => ({ token: args[0] }),
@@ -374,6 +381,61 @@
     if (showToast) toast('🔄 อัปเดตรายการคำศัพท์ล่าสุดแล้ว');
   }
 
+  // ---------- SOCIAL FEED (COMMUNITY) ----------
+  async function loadCommunityFeed() {
+    const listEl = document.getElementById('commFeedList');
+    if (!listEl || !appState.token) return;
+    try {
+      const res = await callApi('getCommunityFeedWeb', appState.token);
+      const posts = (res && Array.isArray(res.posts)) ? res.posts : [];
+      if (!posts.length) {
+        listEl.innerHTML = '<div class="card center text-sm text-muted">ยังไม่มีโพสต์ มาเริ่มโพสต์แรกกันเลย!</div>';
+        return;
+      }
+
+      listEl.innerHTML = posts.map((p) => {
+        const canDel = appState.user && (p.userId === appState.user.userId || isAdmin());
+        const dateStr = p.createdAt ? new Date(p.createdAt).toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' }) : '';
+        const commentsHtml = (p.comments || []).map((c) => `
+          <div style="background:var(--bg-surface-2);padding:8px 10px;border-radius:10px;font-size:13px;">
+            <strong>${esc(c.displayName || c.username)}</strong>
+            <span class="text-muted text-xs">@${esc(c.username)}</span>
+            <div class="mt-1">${esc(c.content)}</div>
+          </div>`).join('');
+
+        return `
+          <div class="card">
+            <div class="flex-between mb-2">
+              <div>
+                <strong>${esc(p.displayName || p.username)}</strong>
+                <span class="text-xs text-muted">@${esc(p.username)} · ${esc(dateStr)}</span>
+              </div>
+              ${canDel ? `<button type="button" class="btn btn-rose btn-sm" style="padding:2px 8px;" data-del-post="${esc(p.postId)}">ลบ</button>` : ''}
+            </div>
+            <div style="white-space:pre-wrap;font-size:15px;line-height:1.5;" class="mb-3">${esc(p.content)}</div>
+
+            <div class="flex-gap mb-3">
+              <button type="button" class="btn ${p.likedByMe ? 'btn-primary' : 'btn-secondary'} btn-sm" data-like-post="${esc(p.postId)}">
+                👍 ถูกใจ (${p.likeCount || 0})
+              </button>
+              <span class="text-xs text-muted">💬 ${(p.comments || []).length} ความคิดเห็น</span>
+            </div>
+
+            <div class="form-stack mb-2">${commentsHtml}</div>
+
+            <form class="flex-gap" data-comment-form="${esc(p.postId)}">
+              <input type="text" class="input" style="flex:1;" maxlength="500" placeholder="เขียนความคิดเห็น..." required />
+              <button type="submit" class="btn btn-secondary btn-sm">ส่ง</button>
+            </form>
+          </div>`;
+      }).join('');
+    } catch (err) {
+      if (!handleAuthError(err)) {
+        listEl.innerHTML = `<div class="card center text-sm text-muted">โหลดฟีดไม่สำเร็จ: ${esc(err.message || err)}</div>`;
+      }
+    }
+  }
+
   function switchTab(tab) {
     if (!appState.user) {
       setGateStateSafe_(false);
@@ -395,6 +457,7 @@
       dashboard: 'หน้าหลัก',
       bank: 'ดิกชันนารี',
       practice: 'ฝึก & แบบทดสอบ',
+      community: 'ชุมชนผู้เรียน',
       guide: 'ชนิดคำ & วิธีออกเสียง',
       account: 'บัญชี & ตั้งค่า',
       admin: 'จัดการคลังคำศัพท์ (Admin)'
@@ -410,6 +473,7 @@
       refreshCommunityFeeds_(false);
     }
     if (tab === 'practice' && typeof renderPracticeShell === 'function') renderPracticeShell();
+    if (tab === 'community') loadCommunityFeed();
     if (tab === 'account') renderAccountPanel();
     if (tab === 'admin' && typeof renderAdminPanel === 'function') renderAdminPanel();
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -554,6 +618,7 @@
     renderMyWordRequests_();
     if (typeof renderBank === 'function') renderBank();
     if (activeTab === 'practice' && typeof renderPracticeShell === 'function') renderPracticeShell();
+    if (activeTab === 'community') loadCommunityFeed();
     if (activeTab === 'admin' && isAdmin() && typeof renderAdminPanel === 'function') renderAdminPanel();
   }
 
@@ -781,26 +846,101 @@
     }
   });
 
+  // Community Feed bindings
+  bindId_('commRefreshBtn', 'onclick', loadCommunityFeed);
+  bindId_('commPostForm', 'onsubmit', async (e) => {
+    e.preventDefault();
+    const inp = document.getElementById('commPostInput');
+    const btn = document.getElementById('commPostBtn');
+    const text = inp ? inp.value.trim() : '';
+    if (!text) return;
+    if (btn) { btn.disabled = true; btn.textContent = 'กำลังโพสต์...'; }
+    try {
+      await callApi('createPostWeb', appState.token, text);
+      inp.value = '';
+      toast('✅ โพสต์เรียบร้อยแล้ว');
+      loadCommunityFeed();
+    } catch (err) {
+      if (!handleAuthError(err)) toast('⚠️ ' + err.message);
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = 'โพสต์'; }
+    }
+  });
+
   document.addEventListener('click', async (e) => {
     const delBtn = e.target.closest('[data-del-my-req]');
-    if (!delBtn) return;
-    e.stopPropagation();
-    const requestId = delBtn.dataset.delMyReq;
-    if (!requestId) return;
+    if (delBtn) {
+      e.stopPropagation();
+      const requestId = delBtn.dataset.delMyReq;
+      if (!requestId) return;
 
-    delBtn.disabled = true;
-    try {
-      const res = await Api.deleteMyRequest(requestId);
-      if (res && res.ok === false) {
-        toast('⚠️ ' + (res.message || 'ลบไม่สำเร็จ'));
+      delBtn.disabled = true;
+      try {
+        const res = await Api.deleteMyRequest(requestId);
+        if (res && res.ok === false) {
+          toast('⚠️ ' + (res.message || 'ลบไม่สำเร็จ'));
+          delBtn.disabled = false;
+          return;
+        }
+        toast((res && res.message) ? res.message : '🗑️ ลบคำขอแล้ว');
+        await refreshCommunityFeeds_(false);
+      } catch (err) {
+        toast('⚠️ ' + (err.message || err));
         delBtn.disabled = false;
-        return;
       }
-      toast((res && res.message) ? res.message : '🗑️ ลบคำขอแล้ว');
-      await refreshCommunityFeeds_(false);
+      return;
+    }
+
+    const likeBtn = e.target.closest('[data-like-post]');
+    if (likeBtn) {
+      const pid = likeBtn.dataset.likePost;
+      likeBtn.disabled = true;
+      try {
+        const res = await callApi('togglePostLikeWeb', appState.token, pid);
+        likeBtn.textContent = `👍 ถูกใจ (${res.likeCount || 0})`;
+        likeBtn.classList.toggle('btn-primary', Boolean(res.likedByMe));
+        likeBtn.classList.toggle('btn-secondary', !res.likedByMe);
+      } catch (err) {
+        if (!handleAuthError(err)) toast('⚠️ ' + err.message);
+      } finally {
+        likeBtn.disabled = false;
+      }
+      return;
+    }
+
+    const delPostBtn = e.target.closest('[data-del-post]');
+    if (delPostBtn) {
+      if (!confirm('ยืนยันลบโพสต์นี้?')) return;
+      delPostBtn.disabled = true;
+      try {
+        await callApi('deletePostWeb', appState.token, delPostBtn.dataset.delPost);
+        toast('🗑️ ลบโพสต์แล้ว');
+        loadCommunityFeed();
+      } catch (err) {
+        if (!handleAuthError(err)) toast('⚠️ ' + err.message);
+        delPostBtn.disabled = false;
+      }
+    }
+  });
+
+  document.addEventListener('submit', async (e) => {
+    const form = e.target.closest('[data-comment-form]');
+    if (!form) return;
+    e.preventDefault();
+    const pid = form.dataset.commentForm;
+    const inp = form.querySelector('input');
+    const btn = form.querySelector('button');
+    const text = inp ? inp.value.trim() : '';
+    if (!text) return;
+    if (btn) btn.disabled = true;
+    try {
+      await callApi('addCommentWeb', appState.token, pid, text);
+      inp.value = '';
+      loadCommunityFeed();
     } catch (err) {
-      toast('⚠️ ' + (err.message || err));
-      delBtn.disabled = false;
+      if (!handleAuthError(err)) toast('⚠️ ' + err.message);
+    } finally {
+      if (btn) btn.disabled = false;
     }
   });
 
