@@ -7,15 +7,22 @@
 
   // ---------- 1. DICTIONARY (Open for ALL levels A1–C1) ----------
   function renderBank() {
-    const chips = [['all', 'ทั้งหมด'], ['A1', 'A1'], ['A2', 'A2'], ['B1', 'B1'], ['B2', 'B2'], ['C1', 'C1'], ['starred', '⭐ ติดดาว']];
-    document.getElementById('bankChips').innerHTML = chips.map(([k, l]) =>
-      `<button type="button" class="chip ${bankChip === k ? 'active' : ''}" data-bchip="${k}">${l}</button>`
-    ).join('');
+    const chipsEl = document.getElementById('bankChips');
+    if (chipsEl) {
+      const chips = [['all', 'ทั้งหมด'], ['A1', 'A1'], ['A2', 'A2'], ['B1', 'B1'], ['B2', 'B2'], ['C1', 'C1'], ['starred', '⭐ ติดดาว']];
+      chipsEl.innerHTML = chips.map(([k, l]) =>
+        `<button type="button" class="chip ${bankChip === k ? 'active' : ''}" data-bchip="${k}">${l}</button>`
+      ).join('');
+    }
 
-    const q = document.getElementById('bankSearch').value.trim().toLowerCase();
-    const pos = document.getElementById('bankPosFilter').value;
-    const sort = document.getElementById('bankSort').value;
-    const showFull = document.getElementById('toggleFullPos').checked;
+    const searchEl = document.getElementById('bankSearch');
+    const posEl = document.getElementById('bankPosFilter');
+    const sortEl = document.getElementById('bankSort');
+    const fullPosEl = document.getElementById('toggleFullPos');
+    const q = searchEl ? searchEl.value.trim().toLowerCase() : '';
+    const pos = posEl ? posEl.value : 'all';
+    const sort = sortEl ? sortEl.value : 'cefr';
+    const showFull = fullPosEl ? fullPosEl.checked : false;
 
     const list = appState.vocab.filter((v) => {
       const p = getProg(v.id);
@@ -38,7 +45,8 @@
       return (isDue(getProg(b.id)) ? 1 : 0) - (isDue(getProg(a.id)) ? 1 : 0);
     });
 
-    document.getElementById('bankCount').textContent = list.length.toLocaleString();
+    const bankCountEl = document.getElementById('bankCount');
+    if (bankCountEl) bankCountEl.textContent = list.length.toLocaleString();
     const totalPages = Math.max(1, Math.ceil(list.length / 40));
     if (bankPage > totalPages) bankPage = totalPages;
     const slice = list.slice((bankPage - 1) * 40, bankPage * 40);
@@ -46,6 +54,7 @@
     const grid = document.getElementById('vocabGrid');
     const empty = document.getElementById('vocabEmpty');
     const pag = document.getElementById('bankPagination');
+    if (!grid || !empty || !pag) return;
 
     if (!slice.length) {
       grid.innerHTML = ''; empty.style.display = 'block'; pag.innerHTML = '';
@@ -86,8 +95,10 @@
       <button type="button" class="btn btn-secondary btn-sm" ${bankPage <= 1 ? 'disabled' : ''} id="pgPrev">◀ ก่อนหน้า</button>
       <span class="text-sm font-bold">หน้า ${bankPage} / ${totalPages}</span>
       <button type="button" class="btn btn-secondary btn-sm" ${bankPage >= totalPages ? 'disabled' : ''} id="pgNext">ถัดไป ▶</button>`;
-    document.getElementById('pgPrev').onclick = () => { if (bankPage > 1) { bankPage--; renderBank(); window.scrollTo(0, 0); } };
-    document.getElementById('pgNext').onclick = () => { if (bankPage < totalPages) { bankPage++; renderBank(); window.scrollTo(0, 0); } };
+    const prevBtn = document.getElementById('pgPrev');
+    const nextBtn = document.getElementById('pgNext');
+    if (prevBtn) prevBtn.onclick = () => { if (bankPage > 1) { bankPage--; renderBank(); window.scrollTo(0, 0); } };
+    if (nextBtn) nextBtn.onclick = () => { if (bankPage < totalPages) { bankPage++; renderBank(); window.scrollTo(0, 0); } };
   }
 
   function findWordById_(id) {
@@ -102,22 +113,40 @@
     viewingWordId = id;
     const p = getProg(id);
     const lv = document.getElementById('wvLevel');
-    lv.textContent = v.level || 'B1'; lv.className = `badge cefr-${v.level || 'B1'}`;
+    if (lv) { lv.textContent = v.level || 'B1'; lv.className = `badge cefr-${v.level || 'B1'}`; }
     const st = document.getElementById('wvStarBtn');
-    st.textContent = p.starred ? '★' : '☆'; st.classList.toggle('starred', p.starred);
-    document.getElementById('wvWord').textContent = v.word || '-';
+    if (st) { st.textContent = p.starred ? '★' : '☆'; st.classList.toggle('starred', p.starred); }
+    const wEl = document.getElementById('wvWord');
+    if (wEl) wEl.textContent = v.word || '-';
     const rd = document.getElementById('wvRead');
-    if (v.thaiRead) { rd.style.display = 'inline-block'; rd.textContent = v.thaiRead; } else rd.style.display = 'none';
-    document.getElementById('wvIpa').textContent = v.ipa || '';
-    document.getElementById('wvPosPills').innerHTML = renderPosPills(v.pos);
-    document.getElementById('wvPosExplain').innerHTML = getFullPosExplanation(v.pos);
-    document.getElementById('wvTh').textContent = v.th || '';
+    if (rd) {
+      if (v.thaiRead) { rd.style.display = 'inline-block'; rd.textContent = v.thaiRead; }
+      else rd.style.display = 'none';
+    }
+    const ipaEl = document.getElementById('wvIpa');
+    if (ipaEl) ipaEl.textContent = v.ipa || '';
+    const ppEl = document.getElementById('wvPosPills');
+    if (ppEl) ppEl.innerHTML = renderPosPills(v.pos);
+    const peEl = document.getElementById('wvPosExplain');
+    if (peEl) peEl.innerHTML = getFullPosExplanation(v.pos);
+    const thEl = document.getElementById('wvTh');
+    if (thEl) thEl.textContent = v.th || '';
     const ex = v.example || v.ex || '';
     const exTh = v.exampleTh || v.exTh || v.ex_th || '';
     const ew = document.getElementById('wvExWrap');
-    if (ex) { ew.style.display = 'block'; document.getElementById('wvEx').textContent = ex; document.getElementById('wvExTh').textContent = exTh; }
-    else ew.style.display = 'none';
-    document.getElementById('wordViewModal').classList.add('open');
+    if (ew) {
+      if (ex) {
+        ew.style.display = 'block';
+        const exEl = document.getElementById('wvEx');
+        const exThEl = document.getElementById('wvExTh');
+        if (exEl) exEl.textContent = ex;
+        if (exThEl) exThEl.textContent = exTh;
+      } else {
+        ew.style.display = 'none';
+      }
+    }
+    const modal = document.getElementById('wordViewModal');
+    if (modal) modal.classList.add('open');
   }
 
   function toggleStar(id) {
@@ -128,31 +157,39 @@
     renderBank();
     if (viewingWordId === id) {
       const btn = document.getElementById('wvStarBtn');
-      btn.textContent = p.starred ? '★' : '☆'; btn.classList.toggle('starred', p.starred);
+      if (btn) { btn.textContent = p.starred ? '★' : '☆'; btn.classList.toggle('starred', p.starred); }
     }
   }
 
   // ---------- 2. PRACTICE SHELL (Level Locking + 7 Modes) ----------
   function renderPracticeShell() {
-    document.getElementById('studyGuestNote').style.display = appState.user ? 'none' : 'block';
-    document.getElementById('studyLevelChips').innerHTML = LEVELS.map((lvl) => {
-      const open = isLevelUnlocked(lvl);
-      const act = currentStudyLevel === lvl;
-      return `<button type="button" class="chip ${act ? 'active' : ''} ${open ? '' : 'locked'}" data-pick-lvl="${lvl}">${open ? '🔓' : '🔒'} ${lvl}</button>`;
-    }).join('');
+    const guestNote = document.getElementById('studyGuestNote');
+    if (guestNote) guestNote.style.display = appState.user ? 'none' : 'block';
+
+    const levelChips = document.getElementById('studyLevelChips');
+    if (levelChips) {
+      levelChips.innerHTML = LEVELS.map((lvl) => {
+        const open = isLevelUnlocked(lvl);
+        const act = currentStudyLevel === lvl;
+        return `<button type="button" class="chip ${act ? 'active' : ''} ${open ? '' : 'locked'}" data-pick-lvl="${lvl}">${open ? '🔓' : '🔒'} ${lvl}</button>`;
+      }).join('');
+    }
     document.querySelectorAll('#studyModeChips .chip').forEach((c) => c.classList.toggle('active', c.dataset.sm === currentStudyMode));
 
     const next = getNextLevel(currentStudyLevel);
     const examBtn = document.getElementById('btnOpenExamShortcut');
-    if (next && !isLevelUnlocked(next)) {
-      examBtn.style.display = 'inline-flex';
-      examBtn.textContent = `🎓 สอบปลดล็อก ${next}`;
-    } else {
-      examBtn.style.display = 'none';
+    if (examBtn) {
+      if (next && !isLevelUnlocked(next)) {
+        examBtn.style.display = 'inline-flex';
+        examBtn.textContent = `🎓 สอบปลดล็อก ${next}`;
+      } else {
+        examBtn.style.display = 'none';
+      }
     }
 
     const pool = appState.vocab.filter((v) => v.level === currentStudyLevel);
     const stage = document.getElementById('studyStage');
+    if (!stage) return;
     if (!pool.length) {
       stage.innerHTML = `<div class="card center" style="padding:32px;"><h3>ยังไม่มีคำศัพท์ระดับ ${esc(currentStudyLevel)}</h3><p class="text-sm text-muted">รอผู้พัฒนาเพิ่มคำศัพท์ใน Google Sheets บนคอมพิวเตอร์ครับ</p></div>`;
       return;
@@ -186,9 +223,11 @@
   }
   function drawFcCard() {
     const stage = document.getElementById('studyStage');
+    if (!stage) return;
     if (fcI >= fcQ.length) {
       stage.innerHTML = `<div class="card center" style="padding:32px;"><h3>🎉 ทบทวนระดับ ${esc(currentStudyLevel)} ครบแล้ว!</h3><button type="button" class="btn btn-primary mt-3" id="fcAgainBtn">🔄 เริ่มรอบใหม่</button></div>`;
-      document.getElementById('fcAgainBtn').onclick = () => renderPracticeShell();
+      const againBtn = document.getElementById('fcAgainBtn');
+      if (againBtn) againBtn.onclick = () => renderPracticeShell();
       return;
     }
     const v = fcQ[fcI], p = getProg(v.id);
@@ -237,13 +276,19 @@
     if (fcDir === 'en-th' && appState.prefs.autoPlay) setTimeout(() => speak(v.word), 150);
     const doFlip = () => {
       fcFlip = !fcFlip;
-      document.getElementById('fcInnerBox').classList.toggle('flipped', fcFlip);
-      document.getElementById('fcFlipWrap').style.display = fcFlip ? 'none' : 'block';
-      document.getElementById('fcRateRow').style.display = fcFlip ? 'grid' : 'none';
+      const inner = document.getElementById('fcInnerBox');
+      const wrap = document.getElementById('fcFlipWrap');
+      const row = document.getElementById('fcRateRow');
+      if (inner) inner.classList.toggle('flipped', fcFlip);
+      if (wrap) wrap.style.display = fcFlip ? 'none' : 'block';
+      if (row) row.style.display = fcFlip ? 'grid' : 'none';
     };
-    document.getElementById('fcInnerBox').onclick = (e) => { if (!e.target.closest('button')) doFlip(); };
-    document.getElementById('fcFlipBtn').onclick = doFlip;
-    document.getElementById('fcDirToggle').onclick = () => { fcDir = fcDir === 'en-th' ? 'th-en' : 'en-th'; drawFcCard(); };
+    const innerBox = document.getElementById('fcInnerBox');
+    if (innerBox) innerBox.onclick = (e) => { if (!e.target.closest('button')) doFlip(); };
+    const flipBtn = document.getElementById('fcFlipBtn');
+    if (flipBtn) flipBtn.onclick = doFlip;
+    const dirBtn = document.getElementById('fcDirToggle');
+    if (dirBtn) dirBtn.onclick = () => { fcDir = fcDir === 'en-th' ? 'th-en' : 'en-th'; drawFcCard(); };
     stage.querySelectorAll('[data-fc-q]').forEach((b) => {
       b.onclick = () => {
         const q = Number(b.dataset.fcQ);
@@ -263,6 +308,7 @@
     const opts = [q, ...allOther].sort(() => Math.random() - 0.5);
     const isEnTh = dir === 'en2th';
     const stage = document.getElementById('studyStage');
+    if (!stage) return;
     stage.innerHTML = `
       <div class="card">
         <div class="flex-between mb-2"><strong>${isEnTh ? '🇬🇧→🇹🇭 ทายความหมาย (อังกฤษเป็นไทย)' : '🇹🇭→🇬🇧 ทายคำศัพท์ (ไทยเป็นอังกฤษ)'}</strong><button type="button" class="btn btn-secondary btn-sm" id="mqSkip">ข้อถัดไป ⏭️</button></div>
@@ -273,7 +319,8 @@
         <div class="grid-2" id="mqOpts">${opts.map((o) => `<button type="button" class="option-btn" data-mqid="${esc(o.id)}">${esc(isEnTh ? o.th : o.word)}</button>`).join('')}</div>
         <div id="mqFb" class="mt-3"></div>
       </div>`;
-    document.getElementById('mqSkip').onclick = () => renderMeaningQuiz(pool, dir);
+    const skipBtn = document.getElementById('mqSkip');
+    if (skipBtn) skipBtn.onclick = () => renderMeaningQuiz(pool, dir);
     stage.querySelectorAll('[data-mqid]').forEach((btn) => {
       btn.onclick = () => {
         stage.querySelectorAll('[data-mqid]').forEach((b) => { b.disabled = true; if (b.dataset.mqid === q.id) b.classList.add('correct'); });
@@ -282,12 +329,16 @@
         const p = Object.assign({}, getProg(q.id));
         if (ok) p.reps = (p.reps || 0) + 1;
         saveProgressAndBump(q.id, p, 1);
-        document.getElementById('mqFb').innerHTML = `
-          <div class="card card-sm flex-between" style="background:${ok ? 'var(--emerald-soft)' : 'var(--rose-soft)'}">
-            <div><strong>${ok ? '✅ ถูกต้อง!' : '❌ คำตอบที่ถูก: ' + esc(isEnTh ? q.th : q.word)}</strong> <button type="button" class="btn btn-secondary btn-sm" data-speak="${esc(q.word)}">🔊</button></div>
-            <button type="button" class="btn btn-primary btn-sm" id="mqNext">ข้อถัดไป ▶</button>
-          </div>`;
-        document.getElementById('mqNext').onclick = () => renderMeaningQuiz(pool, dir);
+        const fb = document.getElementById('mqFb');
+        if (fb) {
+          fb.innerHTML = `
+            <div class="card card-sm flex-between" style="background:${ok ? 'var(--emerald-soft)' : 'var(--rose-soft)'}">
+              <div><strong>${ok ? '✅ ถูกต้อง!' : '❌ คำตอบที่ถูก: ' + esc(isEnTh ? q.th : q.word)}</strong> <button type="button" class="btn btn-secondary btn-sm" data-speak="${esc(q.word)}">🔊</button></div>
+              <button type="button" class="btn btn-primary btn-sm" id="mqNext">ข้อถัดไป ▶</button>
+            </div>`;
+          const nextBtn = document.getElementById('mqNext');
+          if (nextBtn) nextBtn.onclick = () => renderMeaningQuiz(pool, dir);
+        }
       };
     });
   }
@@ -318,6 +369,7 @@
       .filter(Boolean);
 
     const stage = document.getElementById('studyStage');
+    if (!stage) return;
     if (!candidates.length) {
       stage.innerHTML = `<div class="card center" style="padding:28px;"><strong>🧩 เรียงประโยค</strong><p class="text-sm text-muted mt-2">ระดับ ${esc(currentStudyLevel)} ยังไม่มีคำศัพท์ที่สร้างประโยคได้</p></div>`;
       return;
@@ -356,23 +408,32 @@
 
       stage.querySelectorAll('[data-add-tile]').forEach((b) => { b.onclick = () => { selectedIds.push(Number(b.dataset.addTile)); draw(); }; });
       stage.querySelectorAll('[data-rm-tile]').forEach((b) => { b.onclick = () => { const i = selectedIds.indexOf(Number(b.dataset.rmTile)); if (i >= 0) selectedIds.splice(i, 1); draw(); }; });
-      document.getElementById('sbSkip').onclick = () => renderSentenceMode(pool);
-      document.getElementById('sbReset').onclick = () => { selectedIds.length = 0; draw(); };
-      document.getElementById('sbCheck').onclick = () => {
-        const built = selectedIds.map((id) => tiles.find((x) => x.id === id).text).join(' ').replace(/[.!?]+$/g, '').trim().toLowerCase();
-        const target = q.ex.replace(/[.!?]+$/g, '').trim().toLowerCase();
-        const ok = built === target;
-        if (ok) {
-          const p = Object.assign({}, getProg(q.item.id)); p.reps = (p.reps || 0) + 1;
-          saveProgressAndBump(q.item.id, p, 1);
-        }
-        document.getElementById('sbFb').innerHTML = `
-          <div class="card card-sm flex-between" style="background:${ok ? 'var(--emerald-soft)' : 'var(--rose-soft)'}">
-            <div><strong>${ok ? '✅ เรียงประโยคถูกต้อง!' : '❌ ยังไม่ตรง — เฉลย: ' + esc(q.ex)}</strong></div>
-            <button type="button" class="btn btn-primary btn-sm" id="sbNext">ข้อถัดไป ▶</button>
-          </div>`;
-        document.getElementById('sbNext').onclick = () => renderSentenceMode(pool);
-      };
+      const skipBtn = document.getElementById('sbSkip');
+      if (skipBtn) skipBtn.onclick = () => renderSentenceMode(pool);
+      const resetBtn = document.getElementById('sbReset');
+      if (resetBtn) resetBtn.onclick = () => { selectedIds.length = 0; draw(); };
+      const checkBtn = document.getElementById('sbCheck');
+      if (checkBtn) {
+        checkBtn.onclick = () => {
+          const built = selectedIds.map((id) => tiles.find((x) => x.id === id).text).join(' ').replace(/[.!?]+$/g, '').trim().toLowerCase();
+          const target = q.ex.replace(/[.!?]+$/g, '').trim().toLowerCase();
+          const ok = built === target;
+          if (ok) {
+            const p = Object.assign({}, getProg(q.item.id)); p.reps = (p.reps || 0) + 1;
+            saveProgressAndBump(q.item.id, p, 1);
+          }
+          const fb = document.getElementById('sbFb');
+          if (fb) {
+            fb.innerHTML = `
+              <div class="card card-sm flex-between" style="background:${ok ? 'var(--emerald-soft)' : 'var(--rose-soft)'}">
+                <div><strong>${ok ? '✅ เรียงประโยคถูกต้อง!' : '❌ ยังไม่ตรง — เฉลย: ' + esc(q.ex)}</strong></div>
+                <button type="button" class="btn btn-primary btn-sm" id="sbNext">ข้อถัดไป ▶</button>
+              </div>`;
+            const nextBtn = document.getElementById('sbNext');
+            if (nextBtn) nextBtn.onclick = () => renderSentenceMode(pool);
+          }
+        };
+      }
     };
     draw();
   }
@@ -381,6 +442,7 @@
   function renderPronunciationMode(pool) {
     const cur = pool[Math.floor(Math.random() * pool.length)];
     const stage = document.getElementById('studyStage');
+    if (!stage) return;
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     stage.innerHTML = `
       <div class="card">
@@ -404,9 +466,11 @@
         </div>
       </div>`;
 
-    document.getElementById('prSkip').onclick = () => renderPronunciationMode(pool);
+    const skipBtn = document.getElementById('prSkip');
+    if (skipBtn) skipBtn.onclick = () => renderPronunciationMode(pool);
     const runSpell = () => {
-      const tgt = cleanSpeech(cur.word).toLowerCase(), typ = document.getElementById('prIn').value.trim().toLowerCase();
+      const prIn = document.getElementById('prIn');
+      const tgt = cleanSpeech(cur.word).toLowerCase(), typ = prIn ? prIn.value.trim().toLowerCase() : '';
       let h = '';
       for (let i = 0; i < Math.max(tgt.length, typ.length); i++) {
         if (tgt[i] === typ[i]) h += `<span class="ch-ok">${esc(typ[i])}</span>`;
@@ -418,10 +482,13 @@
         const p = Object.assign({}, getProg(cur.id)); p.reps = (p.reps || 0) + 1;
         saveProgressAndBump(cur.id, p, 1);
       }
-      document.getElementById('prRes').innerHTML = `<div class="card card-sm" style="background:var(--bg-surface-2);"><div style="font-size:20px;">${h}</div><div class="text-xs text-muted mt-2">${esc(cur.thaiRead || '')} ${esc(cur.ipa || '')} — ${esc(cur.th)}</div></div>`;
+      const resEl = document.getElementById('prRes');
+      if (resEl) resEl.innerHTML = `<div class="card card-sm" style="background:var(--bg-surface-2);"><div style="font-size:20px;">${h}</div><div class="text-xs text-muted mt-2">${esc(cur.thaiRead || '')} ${esc(cur.ipa || '')} — ${esc(cur.th)}</div></div>`;
     };
-    document.getElementById('prCheck').onclick = runSpell;
-    document.getElementById('prIn').onkeydown = (e) => { if (e.key === 'Enter') runSpell(); };
+    const prCheck = document.getElementById('prCheck');
+    const prIn = document.getElementById('prIn');
+    if (prCheck) prCheck.onclick = runSpell;
+    if (prIn) prIn.onkeydown = (e) => { if (e.key === 'Enter') runSpell(); };
 
     const micBtn = document.getElementById('micBtn');
     if (micBtn && SR) {
@@ -431,25 +498,29 @@
           rec.lang = appState.prefs.accent || 'en-US';
           rec.interimResults = false;
           micBtn.classList.add('recording');
-          document.getElementById('micStatus').textContent = 'กำลังฟัง...';
+          const statusEl = document.getElementById('micStatus');
+          if (statusEl) statusEl.textContent = 'กำลังฟัง...';
           rec.onresult = (ev) => {
             const heard = String(ev.results[0][0].transcript || '').trim().toLowerCase();
             const tgt = cleanSpeech(cur.word).toLowerCase();
             const ok = heard.includes(tgt);
-            document.getElementById('micStatus').innerHTML = ok
-              ? `<span style="color:var(--emerald);font-weight:700;">✅ เยี่ยมมาก! ระบบได้ยิน: "${esc(heard)}"</span>`
-              : `<span style="color:var(--amber);font-weight:700;">ลองอีกครั้งครับ ระบบได้ยิน: "${esc(heard)}" (เป้า: ${esc(tgt)})</span>`;
+            if (statusEl) {
+              statusEl.innerHTML = ok
+                ? `<span style="color:var(--emerald);font-weight:700;">✅ เยี่ยมมาก! ระบบได้ยิน: "${esc(heard)}"</span>`
+                : `<span style="color:var(--amber);font-weight:700;">ลองอีกครั้งครับ ระบบได้ยิน: "${esc(heard)}" (เป้า: ${esc(tgt)})</span>`;
+            }
             if (ok) {
               const p = Object.assign({}, getProg(cur.id)); p.reps = (p.reps || 0) + 1;
               saveProgressAndBump(cur.id, p, 1);
             }
           };
-          rec.onerror = () => { document.getElementById('micStatus').textContent = 'ไม่สามารถเข้าถึงไมค์ได้ในกรอบนี้'; };
+          rec.onerror = () => { if (statusEl) statusEl.textContent = 'ไม่สามารถเข้าถึงไมค์ได้ในกรอบนี้'; };
           rec.onend = () => micBtn.classList.remove('recording');
           rec.start();
         } catch (err) {
           micBtn.classList.remove('recording');
-          document.getElementById('micStatus').textContent = 'เปิดไมค์ไม่สำเร็จ: ' + err.message;
+          const statusEl = document.getElementById('micStatus');
+          if (statusEl) statusEl.textContent = 'เปิดไมค์ไม่สำเร็จ: ' + err.message;
         }
       };
     }
@@ -459,6 +530,7 @@
   function renderHowReadMode(pool) {
     const valid = pool.filter((v) => v.thaiRead || v.ipa);
     const stage = document.getElementById('studyStage');
+    if (!stage) return;
     if (valid.length < 2 || appState.vocab.filter((v) => v.thaiRead || v.ipa).length < 4) {
       const idx = Math.floor(Math.random() * IPA_CONSONANTS.length);
       const ans = IPA_CONSONANTS[idx];
@@ -470,14 +542,19 @@
           <div class="grid-2">${opts.map((o) => `<button type="button" class="option-btn" data-hr-sym="${esc(o[0])}">${esc(o[1])}</button>`).join('')}</div>
           <div id="hrFb" class="mt-3"></div>
         </div>`;
-      document.getElementById('hrSkip').onclick = () => renderHowReadMode(pool);
+      const skipBtn = document.getElementById('hrSkip');
+      if (skipBtn) skipBtn.onclick = () => renderHowReadMode(pool);
       stage.querySelectorAll('[data-hr-sym]').forEach((b) => {
         b.onclick = () => {
           stage.querySelectorAll('[data-hr-sym]').forEach((x) => { x.disabled = true; if (x.dataset.hrSym === ans[0]) x.classList.add('correct'); });
           const ok = b.dataset.hrSym === ans[0];
           if (!ok) b.classList.add('wrong');
-          document.getElementById('hrFb').innerHTML = `<div class="card card-sm flex-between" style="background:${ok ? 'var(--emerald-soft)' : 'var(--rose-soft)'}"><strong>${ok ? '✅ ถูกต้อง!' : '❌ คำตอบ: ' + esc(ans[1])}</strong><button type="button" class="btn btn-primary btn-sm" id="hrNext">ข้อถัดไป ▶</button></div>`;
-          document.getElementById('hrNext').onclick = () => renderHowReadMode(pool);
+          const fb = document.getElementById('hrFb');
+          if (fb) {
+            fb.innerHTML = `<div class="card card-sm flex-between" style="background:${ok ? 'var(--emerald-soft)' : 'var(--rose-soft)'}"><strong>${ok ? '✅ ถูกต้อง!' : '❌ คำตอบ: ' + esc(ans[1])}</strong><button type="button" class="btn btn-primary btn-sm" id="hrNext">ข้อถัดไป ▶</button></div>`;
+            const nextBtn = document.getElementById('hrNext');
+            if (nextBtn) nextBtn.onclick = () => renderHowReadMode(pool);
+          }
         };
       });
       return;
@@ -496,7 +573,8 @@
         <div class="grid-2">${opts.map((o) => `<button type="button" class="option-btn" data-hr-id="${esc(o.id)}"><span class="thai-read">${esc(o.thaiRead || '-')}</span> <span class="ipa-tag">${esc(o.ipa || '')}</span></button>`).join('')}</div>
         <div id="hrFb" class="mt-3"></div>
       </div>`;
-    document.getElementById('hrSkip').onclick = () => renderHowReadMode(pool);
+    const skipBtn = document.getElementById('hrSkip');
+    if (skipBtn) skipBtn.onclick = () => renderHowReadMode(pool);
     stage.querySelectorAll('[data-hr-id]').forEach((b) => {
       b.onclick = () => {
         stage.querySelectorAll('[data-hr-id]').forEach((x) => { x.disabled = true; if (x.dataset.hrId === q.id) x.classList.add('correct'); });
@@ -506,12 +584,16 @@
           const p = Object.assign({}, getProg(q.id)); p.reps = (p.reps || 0) + 1;
           saveProgressAndBump(q.id, p, 1);
         }
-        document.getElementById('hrFb').innerHTML = `
-          <div class="card card-sm flex-between" style="background:${ok ? 'var(--emerald-soft)' : 'var(--rose-soft)'}">
-            <div><strong>${ok ? '✅ ออกเสียงตรง!' : '❌ คำอ่านที่ถูก: ' + esc(q.thaiRead + ' ' + q.ipa)}</strong> <button type="button" class="btn btn-secondary btn-sm" data-speak="${esc(q.word)}">🔊 ฟังเสียง</button></div>
-            <button type="button" class="btn btn-primary btn-sm" id="hrNext">ข้อถัดไป ▶</button>
-          </div>`;
-        document.getElementById('hrNext').onclick = () => renderHowReadMode(pool);
+        const fb = document.getElementById('hrFb');
+        if (fb) {
+          fb.innerHTML = `
+            <div class="card card-sm flex-between" style="background:${ok ? 'var(--emerald-soft)' : 'var(--rose-soft)'}">
+              <div><strong>${ok ? '✅ ออกเสียงตรง!' : '❌ คำอ่านที่ถูก: ' + esc(q.thaiRead + ' ' + q.ipa)}</strong> <button type="button" class="btn btn-secondary btn-sm" data-speak="${esc(q.word)}">🔊 ฟังเสียง</button></div>
+              <button type="button" class="btn btn-primary btn-sm" id="hrNext">ข้อถัดไป ▶</button>
+            </div>`;
+          const nextBtn = document.getElementById('hrNext');
+          if (nextBtn) nextBtn.onclick = () => renderHowReadMode(pool);
+        }
       };
     });
   }
@@ -523,6 +605,7 @@
     const rightInfo = findPosInfo(primaryTag) || POS_GUIDE[0];
     const opts = [rightInfo, ...POS_GUIDE.filter((x) => x.tag !== rightInfo.tag && x.tag !== 'article').sort(() => Math.random() - 0.5).slice(0, 3)].sort(() => Math.random() - 0.5);
     const stage = document.getElementById('studyStage');
+    if (!stage) return;
     stage.innerHTML = `
       <div class="card">
         <div class="flex-between mb-2"><strong>🏷️ ประเภทของคำ (POS Challenge)</strong><button type="button" class="btn btn-secondary btn-sm" id="pqSkip">ข้าม ⏭️</button></div>
@@ -534,7 +617,8 @@
         <div class="grid-2">${opts.map((o) => `<button type="button" class="option-btn" data-ptag="${esc(o.tag)}">${esc(o.th)}</button>`).join('')}</div>
         <div id="pqFb" class="mt-3"></div>
       </div>`;
-    document.getElementById('pqSkip').onclick = () => renderPosQuizMode(pool);
+    const skipBtn = document.getElementById('pqSkip');
+    if (skipBtn) skipBtn.onclick = () => renderPosQuizMode(pool);
     stage.querySelectorAll('[data-ptag]').forEach((b) => {
       b.onclick = () => {
         stage.querySelectorAll('[data-ptag]').forEach((x) => { x.disabled = true; if (x.dataset.ptag === rightInfo.tag) x.classList.add('correct'); });
@@ -544,13 +628,17 @@
           const p = Object.assign({}, getProg(cur.id)); p.reps = (p.reps || 0) + 1;
           saveProgressAndBump(cur.id, p, 1);
         }
-        document.getElementById('pqFb').innerHTML = `
-          <div class="card card-sm" style="background:${ok ? 'var(--emerald-soft)' : 'var(--rose-soft)'}">
-            <strong>${ok ? '✅ เก่งมาก!' : '❌ เฉลย: ' + esc(rightInfo.th)}</strong>
-            <div class="text-xs mt-2">💡 <strong>ตำแหน่ง:</strong> ${esc(rightInfo.role)}<br/>🔍 <strong>สังเกต:</strong> ${esc(rightInfo.suffix)}</div>
-            <button type="button" class="btn btn-primary btn-sm mt-2" id="pqNext">ข้อถัดไป ▶</button>
-          </div>`;
-        document.getElementById('pqNext').onclick = () => renderPosQuizMode(pool);
+        const fb = document.getElementById('pqFb');
+        if (fb) {
+          fb.innerHTML = `
+            <div class="card card-sm" style="background:${ok ? 'var(--emerald-soft)' : 'var(--rose-soft)'}">
+              <strong>${ok ? '✅ เก่งมาก!' : '❌ เฉลย: ' + esc(rightInfo.th)}</strong>
+              <div class="text-xs mt-2">💡 <strong>ตำแหน่ง:</strong> ${esc(rightInfo.role)}<br/>🔍 <strong>สังเกต:</strong> ${esc(rightInfo.suffix)}</div>
+              <button type="button" class="btn btn-primary btn-sm mt-2" id="pqNext">ข้อถัดไป ▶</button>
+            </div>`;
+          const nextBtn = document.getElementById('pqNext');
+          if (nextBtn) nextBtn.onclick = () => renderPosQuizMode(pool);
+        }
       };
     });
   }
@@ -618,7 +706,9 @@
 
     const modal = document.getElementById('examModal');
     const body = document.getElementById('exModalBody');
-    document.getElementById('exModalTitle').textContent = `🎯 แบบทดสอบวัดระดับภาษาอังกฤษ (${placementCount} ข้อ)`;
+    const title = document.getElementById('exModalTitle');
+    if (!modal || !body) return;
+    if (title) title.textContent = `🎯 แบบทดสอบวัดระดับภาษาอังกฤษ (${placementCount} ข้อ)`;
     body.innerHTML = `
       <div class="flex-gap mb-3" style="flex-wrap:wrap;">
         <span class="text-xs text-muted">เลือกชุดข้อสอบ:</span>
@@ -682,53 +772,56 @@
       };
     });
 
-    document.getElementById('submitPlBtn').onclick = async () => {
-      const btn = document.getElementById('submitPlBtn');
-      btn.disabled = true; btn.textContent = 'กำลังตรวจคำตอบ...';
+    const submitPlBtn = document.getElementById('submitPlBtn');
+    if (submitPlBtn) {
+      submitPlBtn.onclick = async () => {
+        submitPlBtn.disabled = true; submitPlBtn.textContent = 'กำลังตรวจคำตอบ...';
 
-      let score = 0;
-      let weighted = 0;
-      const byLevel = { A1: [0, 0], A2: [0, 0], B1: [0, 0], B2: [0, 0], C1: [0, 0] };
+        let score = 0;
+        let weighted = 0;
+        const byLevel = { A1: [0, 0], A2: [0, 0], B1: [0, 0], B2: [0, 0], C1: [0, 0] };
 
-      localQs.forEach((q) => {
-        const ok = answers[q.id] === q.correctIdx;
-        byLevel[q.level][1]++;
-        if (ok) {
-          score++;
-          byLevel[q.level][0]++;
-          weighted += (LEVEL_ORDER[q.level] || 1);
-        }
-      });
+        localQs.forEach((q) => {
+          const ok = answers[q.id] === q.correctIdx;
+          byLevel[q.level][1]++;
+          if (ok) {
+            score++;
+            byLevel[q.level][0]++;
+            weighted += (LEVEL_ORDER[q.level] || 1);
+          }
+        });
 
-      const ratio = localQs.length ? weighted / (localQs.length * 5) : 0;
-      const measuredLevel =
-        ratio >= 0.80 ? 'C1' :
-        ratio >= 0.62 ? 'B2' :
-        ratio >= 0.42 ? 'B1' :
-        ratio >= 0.22 ? 'A2' : 'A1';
+        const ratio = localQs.length ? weighted / (localQs.length * 5) : 0;
+        const measuredLevel =
+          ratio >= 0.80 ? 'C1' :
+          ratio >= 0.62 ? 'B2' :
+          ratio >= 0.42 ? 'B1' :
+          ratio >= 0.22 ? 'A2' : 'A1';
 
-      try {
-        const res = await Api.submitPlacement(answers);
-        if (res && res.user) appState.user = res.user;
-      } catch (_) {}
+        try {
+          const res = await Api.submitPlacement(answers);
+          if (res && res.user) appState.user = res.user;
+        } catch (_) {}
 
-      const currentUnlockedIdx = LEVELS.indexOf(appState.user.unlockedLevel || 'A1');
-      const measuredIdx = LEVELS.indexOf(measuredLevel);
-      if (measuredIdx > currentUnlockedIdx) appState.user.unlockedLevel = measuredLevel;
+        const currentUnlockedIdx = LEVELS.indexOf(appState.user.unlockedLevel || 'A1');
+        const measuredIdx = LEVELS.indexOf(measuredLevel);
+        if (measuredIdx > currentUnlockedIdx) appState.user.unlockedLevel = measuredLevel;
 
-      body.innerHTML = `
-        <div class="center mb-3">
-          <div style="font-size:40px;">🎉</div>
-          <h3 style="margin:6px 0;">คะแนน ${score} / ${localQs.length} — ระดับของคุณคือ <span class="badge cefr-${esc(measuredLevel)}">${esc(measuredLevel)}</span></h3>
-          <p class="text-sm text-muted">ปลดล็อกระดับถึง <strong>${esc(appState.user.unlockedLevel)}</strong> เรียบร้อยแล้ว</p>
-          <div class="flex-gap mt-2" style="justify-content:center;flex-wrap:wrap;">
-            ${LEVELS.map((l) => `<span class="badge cefr-${l}">${l}: ${byLevel[l][0]}/${byLevel[l][1]}</span>`).join('')}
-          </div>
-          <button type="button" class="btn btn-primary btn-sm mt-3" id="plDoneBtn">ปิดและเริ่มเรียน</button>
-        </div>`;
-      document.getElementById('plDoneBtn').onclick = () => { modal.classList.remove('open'); renderAllUI(); };
-      renderDashboard();
-    };
+        body.innerHTML = `
+          <div class="center mb-3">
+            <div style="font-size:40px;">🎉</div>
+            <h3 style="margin:6px 0;">คะแนน ${score} / ${localQs.length} — ระดับของคุณคือ <span class="badge cefr-${esc(measuredLevel)}">${esc(measuredLevel)}</span></h3>
+            <p class="text-sm text-muted">ปลดล็อกระดับถึง <strong>${esc(appState.user.unlockedLevel)}</strong> เรียบร้อยแล้ว</p>
+            <div class="flex-gap mt-2" style="justify-content:center;flex-wrap:wrap;">
+              ${LEVELS.map((l) => `<span class="badge cefr-${l}">${l}: ${byLevel[l][0]}/${byLevel[l][1]}</span>`).join('')}
+            </div>
+            <button type="button" class="btn btn-primary btn-sm mt-3" id="plDoneBtn">ปิดและเริ่มเรียน</button>
+          </div>`;
+        const plDone = document.getElementById('plDoneBtn');
+        if (plDone) plDone.onclick = () => { modal.classList.remove('open'); renderAllUI(); };
+        renderDashboard();
+      };
+    }
   }
 
   // ---------- 4. LEVEL-UP EXAM MODAL ----------
@@ -740,7 +833,9 @@
     }
     const modal = document.getElementById('examModal');
     const body = document.getElementById('exModalBody');
-    document.getElementById('exModalTitle').textContent = `🎓 สอบเลื่อนระดับจาก ${level}`;
+    const title = document.getElementById('exModalTitle');
+    if (!modal || !body) return;
+    if (title) title.textContent = `🎓 สอบเลื่อนระดับจาก ${level}`;
     body.innerHTML = '<div class="center text-sm text-muted">กำลังสุ่มข้อสอบ...</div>';
     modal.classList.add('open');
 
@@ -759,32 +854,37 @@
       body.querySelectorAll('[data-ex-q]').forEach((inp) => {
         inp.onchange = () => { answers[inp.dataset.exQ] = inp.value; };
       });
-      document.getElementById('submitExBtn').onclick = async () => {
-        const btn = document.getElementById('submitExBtn');
-        btn.disabled = true; btn.textContent = 'กำลังตรวจคำตอบ...';
-        try {
-          const res = await Api.submitLevelExam(answers);
-          appState.user = res.user;
-          body.innerHTML = `
-            <div class="center mb-3">
-              <div style="font-size:40px;">${res.passed ? '🏆' : '💪'}</div>
-              <h3 style="margin:6px 0;">${res.passed ? `สอบผ่าน! ปลดล็อกระดับ ${esc(res.nextLevel)} แล้ว` : 'ยังไม่ผ่านเกณฑ์ ลองทบทวนแล้วสอบใหม่ครับ'}</h3>
-              <p class="text-sm text-muted">คะแนน ${res.score} / ${res.total} (${res.pct}% — เกณฑ์ ${res.passPct}%)</p>
-            </div>
-            <div class="form-stack mb-3">${res.review.map((r) =>
-              `<div class="card card-sm" style="background:${r.isRight ? 'var(--emerald-soft)' : 'var(--rose-soft)'}"><strong>${esc(r.word)}</strong>: ตอบ "${esc(r.picked)}" ${r.isRight ? '✅' : `• เฉลย: "${esc(r.correctTh)}"`}</div>`
-            ).join('')}</div>
-            <button type="button" class="btn btn-primary" style="width:100%;" id="exDoneBtn">ปิดหน้าต่าง</button>`;
-          document.getElementById('exDoneBtn').onclick = () => {
-            modal.classList.remove('open');
-            if (res.passed) currentStudyLevel = res.nextLevel;
-            renderAllUI();
-          };
-        } catch (err) {
-          if (!handleAuthError(err)) toast('⚠️ ' + err.message);
-          btn.disabled = false; btn.textContent = 'ส่งข้อสอบเลื่อนระดับ';
-        }
-      };
+      const submitExBtn = document.getElementById('submitExBtn');
+      if (submitExBtn) {
+        submitExBtn.onclick = async () => {
+          submitExBtn.disabled = true; submitExBtn.textContent = 'กำลังตรวจคำตอบ...';
+          try {
+            const res = await Api.submitLevelExam(answers);
+            appState.user = res.user;
+            body.innerHTML = `
+              <div class="center mb-3">
+                <div style="font-size:40px;">${res.passed ? '🏆' : '💪'}</div>
+                <h3 style="margin:6px 0;">${res.passed ? `สอบผ่าน! ปลดล็อกระดับ ${esc(res.nextLevel)} แล้ว` : 'ยังไม่ผ่านเกณฑ์ ลองทบทวนแล้วสอบใหม่ครับ'}</h3>
+                <p class="text-sm text-muted">คะแนน ${res.score} / ${res.total} (${res.pct}% — เกณฑ์ ${res.passPct}%)</p>
+              </div>
+              <div class="form-stack mb-3">${res.review.map((r) =>
+                `<div class="card card-sm" style="background:${r.isRight ? 'var(--emerald-soft)' : 'var(--rose-soft)'}"><strong>${esc(r.word)}</strong>: ตอบ "${esc(r.picked)}" ${r.isRight ? '✅' : `• เฉลย: "${esc(r.correctTh)}"`}</div>`
+              ).join('')}</div>
+              <button type="button" class="btn btn-primary" style="width:100%;" id="exDoneBtn">ปิดหน้าต่าง</button>`;
+            const exDone = document.getElementById('exDoneBtn');
+            if (exDone) {
+              exDone.onclick = () => {
+                modal.classList.remove('open');
+                if (res.passed) currentStudyLevel = res.nextLevel;
+                renderAllUI();
+              };
+            }
+          } catch (err) {
+            if (!handleAuthError(err)) toast('⚠️ ' + err.message);
+            submitExBtn.disabled = false; submitExBtn.textContent = 'ส่งข้อสอบเลื่อนระดับ';
+          }
+        };
+      }
     } catch (err) {
       body.innerHTML = `<div class="callout">${esc(err.message)}</div>`;
     }
@@ -825,32 +925,32 @@
     if (examBtn) { openLevelUpExam(examBtn.dataset.startExam); }
   });
 
-  document.getElementById('bankSearch').oninput = () => { clearTimeout(bankTimer); bankTimer = setTimeout(() => { bankPage = 1; renderBank(); }, 180); };
-  document.getElementById('bankPosFilter').onchange = () => { bankPage = 1; renderBank(); };
-  document.getElementById('bankSort').onchange = () => { bankPage = 1; renderBank(); };
-  document.getElementById('toggleFullPos').onchange = renderBank;
+  bindId_('bankSearch', 'oninput', () => { clearTimeout(bankTimer); bankTimer = setTimeout(() => { bankPage = 1; renderBank(); }, 180); });
+  bindId_('bankPosFilter', 'onchange', () => { bankPage = 1; renderBank(); });
+  bindId_('bankSort', 'onchange', () => { bankPage = 1; renderBank(); });
+  bindId_('toggleFullPos', 'onchange', renderBank);
 
-  document.getElementById('heroPlacementBtn').onclick = () => openPlacementTest(placementCount);
-  document.getElementById('accPlacementBtn').onclick = () => openPlacementTest(placementCount);
-  document.getElementById('btnOpenExamShortcut').onclick = () => openLevelUpExam(currentStudyLevel);
+  bindId_('heroPlacementBtn', 'onclick', () => openPlacementTest(placementCount));
+  bindId_('accPlacementBtn', 'onclick', () => openPlacementTest(placementCount));
+  bindId_('btnOpenExamShortcut', 'onclick', () => openLevelUpExam(currentStudyLevel));
 
-  document.getElementById('wvCloseBtn').onclick = () => document.getElementById('wordViewModal').classList.remove('open');
-  document.getElementById('wvStarBtn').onclick = () => { if (viewingWordId) toggleStar(viewingWordId); };
-  document.getElementById('wvUS').onclick = () => { const v = findWordById_(viewingWordId); if (v) speak(v.word, 'en-US', 0.95); };
-  document.getElementById('wvUK').onclick = () => { const v = findWordById_(viewingWordId); if (v) speak(v.word, 'en-GB', 0.95); };
-  document.getElementById('wvSlow').onclick = () => { const v = findWordById_(viewingWordId); if (v) speak(v.word, null, 0.7); };
-  document.getElementById('wvExAudio').onclick = () => {
+  bindId_('wvCloseBtn', 'onclick', () => { const m = document.getElementById('wordViewModal'); if (m) m.classList.remove('open'); });
+  bindId_('wvStarBtn', 'onclick', () => { if (viewingWordId) toggleStar(viewingWordId); });
+  bindId_('wvUS', 'onclick', () => { const v = findWordById_(viewingWordId); if (v) speak(v.word, 'en-US', 0.95); });
+  bindId_('wvUK', 'onclick', () => { const v = findWordById_(viewingWordId); if (v) speak(v.word, 'en-GB', 0.95); });
+  bindId_('wvSlow', 'onclick', () => { const v = findWordById_(viewingWordId); if (v) speak(v.word, null, 0.7); });
+  bindId_('wvExAudio', 'onclick', () => {
     const v = findWordById_(viewingWordId);
     const ex = v && (v.example || v.ex || '');
     if (ex) speak(ex);
-  };
-  document.getElementById('pmCloseBtn').onclick = () => document.getElementById('posModal').classList.remove('open');
-  document.getElementById('exCloseBtn').onclick = () => document.getElementById('examModal').classList.remove('open');
+  });
+  bindId_('pmCloseBtn', 'onclick', () => { const m = document.getElementById('posModal'); if (m) m.classList.remove('open'); });
+  bindId_('exCloseBtn', 'onclick', () => { const m = document.getElementById('examModal'); if (m) m.classList.remove('open'); });
 
-  document.getElementById('wordViewModal').onclick = (e) => { if (e.target.id === 'wordViewModal') e.target.classList.remove('open'); };
-  document.getElementById('posModal').onclick = (e) => { if (e.target.id === 'posModal') e.target.classList.remove('open'); };
-  document.getElementById('examModal').onclick = (e) => { if (e.target.id === 'examModal') e.target.classList.remove('open'); };
-  document.getElementById('goalModal').onclick = (e) => { if (e.target.id === 'goalModal') e.target.classList.remove('open'); };
+  bindId_('wordViewModal', 'onclick', (e) => { if (e.target.id === 'wordViewModal') e.target.classList.remove('open'); });
+  bindId_('posModal', 'onclick', (e) => { if (e.target.id === 'posModal') e.target.classList.remove('open'); });
+  bindId_('examModal', 'onclick', (e) => { if (e.target.id === 'examModal') e.target.classList.remove('open'); });
+  bindId_('goalModal', 'onclick', (e) => { if (e.target.id === 'goalModal') e.target.classList.remove('open'); });
 
   (function init() {
     renderGuide();
