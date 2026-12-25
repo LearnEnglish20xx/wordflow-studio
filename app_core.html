@@ -54,7 +54,22 @@
       getRecentAddedVocabPublic: () => ({ limit: args[0] }),
       submitWordRequest: () => ({ token: args[0], word: args[1], levelHint: args[2] }),
       getMyWordRequests: () => ({ token: args[0] }),
-      deleteMyWordRequest: () => ({ token: args[0], requestId: args[1] })
+      deleteMyWordRequest: () => ({ token: args[0], requestId: args[1] }),
+
+      // Admin routes
+      adminGetOverviewWeb: () => ({ token: args[0] }),
+      adminSaveWordWeb: () => ({ token: args[0], payload: args[1] }),
+      adminDeleteWordWeb: () => ({ token: args[0], wordId: args[1] }),
+      adminBulkImportWeb: () => ({ token: args[0], rows: args[1], options: args[2] }),
+      adminScanDuplicatesWeb: () => ({ token: args[0], matchBy: args[1] }),
+      adminCleanDuplicatesWeb: () => ({ token: args[0], matchBy: args[1] }),
+      adminGetGeminiKeyStatusWeb: () => ({ token: args[0] }),
+      adminSaveGeminiKeyWeb: () => ({ token: args[0], apiKey: args[1] }),
+      adminAutoDiscoverVocabWeb: () => ({ token: args[0], opts: args[1] }),
+      adminGetAutoLogsWeb: () => ({ token: args[0], limit: args[1] }),
+      adminListWordRequestsWeb: () => ({ token: args[0] }),
+      adminProcessWordRequestsWeb: () => ({ token: args[0], maxBatch: args[1] }),
+      adminDeleteWordRequestWeb: () => ({ token: args[0], requestId: args[1] })
     };
     const payload = payloadMap[fnName] ? payloadMap[fnName]() : {};
     const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
