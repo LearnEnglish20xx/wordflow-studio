@@ -399,8 +399,16 @@
                 <input id="admAutoTopic" class="input" value="Oxford 5000 core vocabulary" />
               </div>
             </div>
-            <button type="button" class="btn btn-primary btn-sm" id="admAutoDiscoverBtn">✨ ค้นหาและเติมคำใหม่เอง</button>
-            <span id="admAutoStatus" class="text-xs text-muted ml-2"></span>
+            <div class="flex-gap" style="flex-wrap:wrap;align-items:center;">
+              <select id="admAutoMode" class="select" style="width:auto;min-width:260px;">
+                <option value="ex_only" selected>เติมเฉพาะประโยคตัวอย่าง (Ex + Ex_TH)</option>
+                <option value="vocab_only">เพิ่มคำศัพท์ใหม่เท่านั้น</option>
+                <option value="quiz_only">สร้างข้อสอบ (quiz_bank) เท่านั้น</option>
+                <option value="both">ทำครบทุกรอบ (Vocab + Ex + Quiz)</option>
+              </select>
+              <button type="button" class="btn btn-primary btn-sm" id="admAutoDiscoverBtn">✨ ค้นหาและเติมคำใหม่เอง</button>
+              <span id="admAutoStatus" class="text-xs text-muted"></span>
+            </div>
           </div>
 
           <div class="card mb-3">
