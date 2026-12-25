@@ -138,7 +138,7 @@
 
     document.getElementById('aldmTitle').textContent = `Log • ${row.timestamp} (${row.level || '-'})`;
     document.getElementById('aldmBody').innerHTML =
-      `<div class="text-xs text-muted mb-3">สถานะ: <strong>${esc(row.status)}</strong> — ${esc(row.note || '')}</div>` +
+      `<div class="text-xs text-muted mb-3">สถานะ: <strong>${esc(row.status)}</strong>${row.mode ? ` • โหมด: <strong>${esc(row.mode)}</strong>` : ''} — ${esc(row.note || '')}</div>` +
       sec('คำศัพท์ใหม่ที่เพิ่ม', d.newWords, (x) => `<li><strong>${esc(x.word)}</strong> (${esc(x.pos || '')}) — ${esc(x.th || '')}</li>`) +
       sec('คำที่เติมประโยคตัวอย่าง', d.filledWords, (x) => `<li><strong>${esc(x.word)}</strong>: ${esc(x.ex || '')}</li>`) +
       sec('ข้อสอบใหม่ใน quiz_bank', d.quizQuestions, (x) => `<li><strong>${esc(x.word)}</strong> — ${esc(x.prompt || '')}</li>`);
@@ -166,12 +166,13 @@
       tbody.innerHTML = logs.map((row, idx) => {
         const stColor = row.status === 'OK' ? 'var(--emerald)' : (row.status === 'ERROR' ? 'var(--rose)' : 'var(--amber)');
         const lvl = row.level || '-';
+        const modeTag = row.mode ? ` <span class="badge">${esc(row.mode)}</span>` : '';
         const lvlBadge = LEVELS.includes(lvl)
           ? `<span class="badge cefr-${esc(lvl)}">${esc(lvl)}</span>`
           : `<span class="badge">${esc(lvl)}</span>`;
         return `<tr>
           <td class="text-xs">${esc(row.timestamp)}</td>
-          <td>${lvlBadge}</td>
+          <td>${lvlBadge}${modeTag}</td>
           <td>+${Number(row.addedVocab || 0)}</td>
           <td>+${Number(row.filledExamples || 0)}</td>
           <td>+${Number(row.addedQuiz || 0)}</td>
@@ -462,6 +463,7 @@
   document.getElementById('awmForm').onsubmit = async (e) => {
     e.preventDefault();
     const btn = document.getElementById('awmSaveBtn');
+    const matchByEl = document.getElementById('admImportMatchBy');
     const payload = {
       id: document.getElementById('awmId').value.trim(),
       word: document.getElementById('awmWord').value.trim(),
@@ -472,7 +474,7 @@
       ipa: document.getElementById('awmIpa').value.trim(),
       example: document.getElementById('awmEx').value.trim(),
       exampleTh: document.getElementById('awmExTh').value.trim(),
-      matchBy: document.getElementById('admImportMatchBy').value
+      matchBy: matchByEl ? matchByEl.value : 'word'
     };
     btn.disabled = true; btn.textContent = 'กำลังบันทึก...';
     try {
@@ -548,24 +550,46 @@
     };
   }
 
-  // AI Auto-Discover Vocab
+  // AI Auto-Discover / Curator (เลือกโหมดได้: ex_only | vocab_only | quiz_only | both)
   const admAutoBtn = document.getElementById('admAutoDiscoverBtn');
   if (admAutoBtn) {
     admAutoBtn.onclick = async () => {
       if (!isAdmin()) return;
       const statusEl = document.getElementById('admAutoStatus');
+      const modeEl = document.getElementById('admAutoMode');
+      const mode = modeEl ? modeEl.value : 'both';
+      const count = Number(document.getElementById('admAutoCount').value) || 20;
       const payload = {
+        mode: mode,
+        batchSize: count,
         level: document.getElementById('admAutoLevel').value,
-        count: Number(document.getElementById('admAutoCount').value) || 20,
+        count: count,
         topic: document.getElementById('admAutoTopic').value.trim(),
         matchBy: document.getElementById('admImportMatchBy') ? document.getElementById('admImportMatchBy').value : 'word'
       };
       admAutoBtn.disabled = true;
-      if (statusEl) statusEl.textContent = 'กำลังค้นหาและตัดคำซ้ำ...';
+      if (statusEl) {
+        statusEl.textContent = mode === 'ex_only'
+          ? `กำลังเติมประโยคตัวอย่าง (Ex) ให้คำที่ยังว่าง (${payload.level})...`
+          : (mode === 'vocab_only' ? 'กำลังค้นหาคำศัพท์ใหม่และตัดคำซ้ำ...' : 'กำลังรัน AI Curator...');
+      }
       try {
         const res = await AdminApi.autoDiscover(payload);
-        toast(`✨ เพิ่มคำใหม่แล้ว ${res.added} คำ (ตัดซ้ำ ${res.skippedDup})`);
-        if (statusEl) statusEl.textContent = `ล่าสุด: เพิ่ม ${res.added} คำ (${res.level})`;
+        const added = Number(res.added || 0);
+        const filled = Number(res.filledExamples || 0);
+        const addedQuiz = Number(res.addedQuiz || 0);
+        const skipped = Number(res.skippedDup || 0);
+
+        if (mode === 'ex_only') {
+          toast(`✍️ เติมประโยคตัวอย่าง (Ex) แล้ว ${filled} คำ`);
+          if (statusEl) statusEl.textContent = `ล่าสุด [Ex Only]: เติม ${filled} คำ (${res.level || payload.level})`;
+        } else if (mode === 'vocab_only') {
+          toast(`✨ เพิ่มคำใหม่แล้ว ${added} คำ (ตัดซ้ำ ${skipped})`);
+          if (statusEl) statusEl.textContent = `ล่าสุด [Vocab Only]: เพิ่ม ${added} คำ (${res.level || payload.level})`;
+        } else {
+          toast(`✨ เพิ่มคำ ${added} คำ • เติม Ex ${filled} คำ • ข้อสอบ ${addedQuiz} ข้อ`);
+          if (statusEl) statusEl.textContent = `ล่าสุด: +${added} คำ, +${filled} Ex (${res.level || payload.level})`;
+        }
         await bootstrapApp(false);
         await renderAdminPanel();
       } catch (err) {
