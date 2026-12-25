@@ -111,7 +111,7 @@
     submitLevelExam: (ans) => callApi('submitLevelExam', appState.token, ans),
     getRecentAdded: (limit) => callOptionalApi_('getRecentAddedVocabPublic', limit || 24),
     submitWordRequest: (word, levelHint) => callApi('submitWordRequest', appState.token, word, levelHint),
-    getMyRequests: () => callOptionalApi_('getMyWordRequests', appState.token),
+    getMyRequests: () => callApi('getMyWordRequests', appState.token),
     deleteMyRequest: (requestId) => callApi('deleteMyWordRequest', appState.token, requestId)
   };
 
@@ -316,16 +316,24 @@
   }
 
   async function refreshCommunityFeeds_(showToast) {
-    const [recentRes, reqRes] = await Promise.all([
-      Api.getRecentAdded(24),
-      Api.getMyRequests()
-    ]);
+    const recentRes = await Api.getRecentAdded(24);
     if (recentRes && Array.isArray(recentRes.items)) {
       appState.recentAdded = recentRes.items;
     }
-    if (reqRes && Array.isArray(reqRes.items)) {
-      appState.myRequests = reqRes.items;
+
+    if (appState.token && appState.user) {
+      try {
+        const reqRes = await Api.getMyRequests();
+        if (reqRes && Array.isArray(reqRes.items)) {
+          appState.myRequests = reqRes.items;
+        }
+      } catch (err) {
+        if (handleAuthError(err)) return;
+      }
+    } else {
+      appState.myRequests = [];
     }
+
     renderRecentAddedVocab_();
     renderMyWordRequests_();
     if (showToast) toast('🔄 อัปเดตรายการคำศัพท์ล่าสุดแล้ว');
