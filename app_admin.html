@@ -6,20 +6,40 @@
   let admDeleteTimer = null, admDeleteConfirming = false;
   let admCleanTimer = null, admCleanConfirming = false;
 
+  async function callAdminApi_(fnName, ...args) {
+    const res = await callApi(fnName, ...args);
+    if (res && res.ok === false) {
+      throw new Error(res.message || `${fnName} failed`);
+    }
+    return res;
+  }
+
+  function handleAdminAuthError_(err, fnName) {
+    const msg = (err && err.message) ? String(err.message) : String(err || '');
+    if (/UNAUTHORIZED/i.test(msg)) {
+      if (!appState.token) {
+        return handleAuthError(err);
+      }
+      toast(`⚠️ [${fnName}] เซสชันไม่ผ่านการตรวจสอบ (${msg})`);
+      return true;
+    }
+    return false;
+  }
+
   const AdminApi = {
-    overview: () => callApi('adminGetOverviewWeb', appState.token),
-    saveWord: (payload) => callApi('adminSaveWordWeb', appState.token, payload),
-    deleteWord: (wid) => callApi('adminDeleteWordWeb', appState.token, wid),
-    bulkImport: (rows, opts) => callApi('adminBulkImportWeb', appState.token, rows, opts),
-    scanDups: (matchBy) => callApi('adminScanDuplicatesWeb', appState.token, matchBy),
-    cleanDups: (matchBy) => callApi('adminCleanDuplicatesWeb', appState.token, matchBy),
-    getGeminiStatus: () => callApi('adminGetGeminiKeyStatusWeb', appState.token),
-    saveGeminiKey: (apiKey) => callApi('adminSaveGeminiKeyWeb', appState.token, apiKey),
-    autoDiscover: (opts) => callApi('adminAutoDiscoverVocabWeb', appState.token, opts),
-    getAutoLogs: (limit) => callApi('adminGetAutoLogsWeb', appState.token, limit || 30),
-    listWordRequests: () => callApi('adminListWordRequestsWeb', appState.token),
-    processWordRequests: (maxBatch) => callApi('adminProcessWordRequestsWeb', appState.token, maxBatch || 10),
-    deleteWordRequest: (requestId) => callApi('adminDeleteWordRequestWeb', appState.token, requestId)
+    overview: () => callAdminApi_('adminGetOverviewWeb', appState.token),
+    saveWord: (payload) => callAdminApi_('adminSaveWordWeb', appState.token, payload),
+    deleteWord: (wid) => callAdminApi_('adminDeleteWordWeb', appState.token, wid),
+    bulkImport: (rows, opts) => callAdminApi_('adminBulkImportWeb', appState.token, rows, opts),
+    scanDups: (matchBy) => callAdminApi_('adminScanDuplicatesWeb', appState.token, matchBy),
+    cleanDups: (matchBy) => callAdminApi_('adminCleanDuplicatesWeb', appState.token, matchBy),
+    getGeminiStatus: () => callAdminApi_('adminGetGeminiKeyStatusWeb', appState.token),
+    saveGeminiKey: (apiKey) => callAdminApi_('adminSaveGeminiKeyWeb', appState.token, apiKey),
+    autoDiscover: (opts) => callAdminApi_('adminAutoDiscoverVocabWeb', appState.token, opts),
+    getAutoLogs: (limit) => callAdminApi_('adminGetAutoLogsWeb', appState.token, limit || 30),
+    listWordRequests: () => callAdminApi_('adminListWordRequestsWeb', appState.token),
+    processWordRequests: (maxBatch) => callAdminApi_('adminProcessWordRequestsWeb', appState.token, maxBatch || 10),
+    deleteWordRequest: (requestId) => callAdminApi_('adminDeleteWordRequestWeb', appState.token, requestId)
   };
 
   function normalizeDupKeyClient(word, pos, matchBy) {
@@ -51,7 +71,8 @@
       el.textContent = st && st.configured
         ? `สถานะ: ตั้งค่าแล้ว (${st.masked})`
         : 'สถานะ: ยังไม่ได้ตั้งค่าคีย์';
-    } catch (_) {
+    } catch (err) {
+      handleAdminAuthError_(err, 'adminGetGeminiKeyStatusWeb');
       el.textContent = 'สถานะ: ตรวจสอบไม่ได้';
     }
   }
@@ -98,10 +119,9 @@
 
       if (showToast) toast(`โหลดคิวคำขอแล้ว ${items.length} รายการ`);
     } catch (err) {
-      if (!handleAuthError(err)) {
-        tbody.innerHTML = `<tr><td colspan="6" class="text-xs" style="color:var(--rose);">โหลดไม่สำเร็จ: ${esc(err.message || err)}</td></tr>`;
-        if (showToast) toast('⚠️ ' + (err.message || err));
-      }
+      handleAdminAuthError_(err, 'adminListWordRequestsWeb');
+      tbody.innerHTML = `<tr><td colspan="6" class="text-xs" style="color:var(--rose);">โหลดไม่สำเร็จ: ${esc(err.message || err)}</td></tr>`;
+      if (showToast) toast('⚠️ ' + (err.message || err));
     }
   }
 
@@ -165,9 +185,8 @@
         </tr>`;
       }).join('');
     } catch (err) {
-      if (!handleAuthError(err)) {
-        tbody.innerHTML = `<tr><td colspan="7" class="text-xs" style="color:var(--rose);">โหลด Log ไม่สำเร็จ: ${esc(err.message)}</td></tr>`;
-      }
+      handleAdminAuthError_(err, 'adminGetAutoLogsWeb');
+      tbody.innerHTML = `<tr><td colspan="7" class="text-xs" style="color:var(--rose);">โหลด Log ไม่สำเร็จ: ${esc(err.message)}</td></tr>`;
     }
   }
 
@@ -182,7 +201,8 @@
         `<span class="badge cefr-${lvl}" style="font-size:12.5px;padding:4px 10px;">${lvl}: ${(info.byLevel && info.byLevel[lvl]) || 0} คำ</span>`
       ).join('');
     } catch (err) {
-      if (!handleAuthError(err)) toast('⚠️ โหลดข้อมูลแอดมินไม่สำเร็จ: ' + err.message);
+      handleAdminAuthError_(err, 'adminGetOverviewWeb');
+      toast('⚠️ โหลดข้อมูลแอดมินไม่สำเร็จ: ' + err.message);
     }
     await admLoadWordRequests_(false);
     await refreshGeminiKeyStatus_();
@@ -364,7 +384,8 @@
       await bootstrapApp(false);
       await renderAdminPanel();
     } catch (err) {
-      if (!handleAuthError(err)) toast('⚠️ นำเข้าไม่สำเร็จ: ' + err.message);
+      handleAdminAuthError_(err, 'adminBulkImportWeb');
+      toast('⚠️ นำเข้าไม่สำเร็จ: ' + err.message);
       progEl.textContent = 'ผิดพลาด: ' + err.message;
       btn.disabled = false;
     }
@@ -405,7 +426,8 @@
         await bootstrapApp(false);
         await renderAdminPanel();
       } catch (err) {
-        if (!handleAuthError(err)) toast('⚠️ ' + (err.message || err));
+        handleAdminAuthError_(err, 'adminProcessWordRequestsWeb');
+        toast('⚠️ ' + (err.message || err));
       } finally {
         admProcessReqBtn.disabled = false;
         admProcessReqBtn.textContent = '🤖 ให้ AI ประมวลผลคำขอ';
@@ -431,198 +453,5 @@
       toast('🗑️ ลบคำขอออกจากคิวแล้ว');
       await admLoadWordRequests_(false);
     } catch (err) {
-      if (!handleAuthError(err)) toast('⚠️ ' + (err.message || err));
-      btn.disabled = false;
-    }
-  });
-
-  document.getElementById('awmForm').onsubmit = async (e) => {
-    e.preventDefault();
-    const btn = document.getElementById('awmSaveBtn');
-    const payload = {
-      id: document.getElementById('awmId').value.trim(),
-      word: document.getElementById('awmWord').value.trim(),
-      th: document.getElementById('awmTh').value.trim(),
-      pos: document.getElementById('awmPos').value.trim() || 'n.',
-      level: document.getElementById('awmLevel').value,
-      thaiRead: document.getElementById('awmRead').value.trim(),
-      ipa: document.getElementById('awmIpa').value.trim(),
-      example: document.getElementById('awmEx').value.trim(),
-      exampleTh: document.getElementById('awmExTh').value.trim(),
-      matchBy: document.getElementById('admImportMatchBy').value
-    };
-    btn.disabled = true; btn.textContent = 'กำลังบันทึก...';
-    try {
-      const res = await AdminApi.saveWord(payload);
-      if (res && res.duplicate) {
-        toast('⚠️ ' + res.message);
-        return;
-      }
-      toast(res.action === 'updated' ? '✅ แก้ไขคำศัพท์เรียบร้อย' : '🎉 เพิ่มคำศัพท์ใหม่เรียบร้อย');
-      closeAdminWordModal();
-      await bootstrapApp(false);
-      if (activeTab === 'admin') await renderAdminPanel();
-    } catch (err) {
-      if (!handleAuthError(err)) toast('⚠️ ' + err.message);
-    } finally {
-      btn.disabled = false; btn.textContent = '💾 บันทึก';
-    }
-  };
-
-  document.getElementById('awmDeleteBtn').onclick = async () => {
-    const id = document.getElementById('awmId').value.trim();
-    if (!id) return;
-    const btn = document.getElementById('awmDeleteBtn');
-    if (!admDeleteConfirming) {
-      admDeleteConfirming = true;
-      btn.textContent = 'กดซ้ำเพื่อยืนยันลบ?';
-      admDeleteTimer = setTimeout(resetAdmDeleteBtn, 3000);
-      return;
-    }
-    resetAdmDeleteBtn();
-    btn.disabled = true;
-    try {
-      await AdminApi.deleteWord(id);
-      toast('🗑️ ลบคำศัพท์ออกจากระบบแล้ว');
-      closeAdminWordModal();
-      await bootstrapApp(false);
-      if (activeTab === 'admin') await renderAdminPanel();
-    } catch (err) {
-      if (!handleAuthError(err)) toast('⚠️ ' + err.message);
-    } finally {
-      btn.disabled = false;
-    }
-  };
-
-  // Gemini API Key Settings
-  const admToggleKeyBtn = document.getElementById('admToggleGeminiKeyBtn');
-  const admSaveKeyBtn = document.getElementById('admSaveGeminiKeyBtn');
-  const admKeyInput = document.getElementById('admGeminiKeyInput');
-  if (admToggleKeyBtn && admKeyInput) {
-    admToggleKeyBtn.onclick = () => {
-      admKeyInput.type = admKeyInput.type === 'password' ? 'text' : 'password';
-    };
-  }
-  if (admSaveKeyBtn && admKeyInput) {
-    admSaveKeyBtn.onclick = async () => {
-      if (!isAdmin()) return;
-      const apiKey = admKeyInput.value.trim();
-      if (!apiKey) { toast('กรุณากรอก Gemini API Key'); return; }
-      admSaveKeyBtn.disabled = true;
-      try {
-        const res = await AdminApi.saveGeminiKey(apiKey);
-        admKeyInput.value = '';
-        toast(`✅ บันทึกคีย์แล้ว (${res.masked})`);
-        await refreshGeminiKeyStatus_();
-      } catch (err) {
-        if (!handleAuthError(err)) toast('⚠️ ' + err.message);
-      } finally {
-        admSaveKeyBtn.disabled = false;
-      }
-    };
-  }
-
-  // AI Auto-Discover Vocab
-  const admAutoBtn = document.getElementById('admAutoDiscoverBtn');
-  if (admAutoBtn) {
-    admAutoBtn.onclick = async () => {
-      if (!isAdmin()) return;
-      const statusEl = document.getElementById('admAutoStatus');
-      const payload = {
-        level: document.getElementById('admAutoLevel').value,
-        count: Number(document.getElementById('admAutoCount').value) || 20,
-        topic: document.getElementById('admAutoTopic').value.trim(),
-        matchBy: document.getElementById('admImportMatchBy') ? document.getElementById('admImportMatchBy').value : 'word'
-      };
-      admAutoBtn.disabled = true;
-      if (statusEl) statusEl.textContent = 'กำลังค้นหาและตัดคำซ้ำ...';
-      try {
-        const res = await AdminApi.autoDiscover(payload);
-        toast(`✨ เพิ่มคำใหม่แล้ว ${res.added} คำ (ตัดซ้ำ ${res.skippedDup})`);
-        if (statusEl) statusEl.textContent = `ล่าสุด: เพิ่ม ${res.added} คำ (${res.level})`;
-        await bootstrapApp(false);
-        await renderAdminPanel();
-      } catch (err) {
-        if (!handleAuthError(err)) toast('⚠️ ' + err.message);
-        if (statusEl) statusEl.textContent = 'ผิดพลาด: ' + err.message;
-      } finally {
-        admAutoBtn.disabled = false;
-      }
-    };
-  }
-
-  // Refresh Auto Curator Log
-  const admRefreshLogsBtn = document.getElementById('admRefreshLogsBtn');
-  if (admRefreshLogsBtn) {
-    admRefreshLogsBtn.onclick = renderAutoLogsPanel_;
-  }
-
-  document.getElementById('admFillSampleBtn').onclick = () => {
-    document.getElementById('admImportBox').value =
-      'resilient|adj.|ฟื้นตัวเร็ว, อดทน|ริ-ซิล-เยินท์|/rɪˈzɪl.jənt/|C1|She stayed resilient.|เธอยังคงเข้มแข็ง\n' +
-      'Resilient|adj.|ฟื้นตัวเร็ว (ทดสอบซ้ำ)|ริ-ซิล-เยินท์|/rɪˈzɪl.jənt/|C1\n' +
-      'pragmatic|adj.|เน้นปฏิบัติได้จริง|แพร็ก-แม-ทิค|/præɡˈmæt.ɪk/|C1';
-  };
-  document.getElementById('admClearBoxBtn').onclick = () => {
-    document.getElementById('admImportBox').value = '';
-    document.getElementById('admImportPreview').innerHTML = '';
-    document.getElementById('admImportProgress').textContent = '';
-    admPendingRows = [];
-    document.getElementById('admCommitBtn').disabled = true;
-  };
-  document.getElementById('admImportFile').onchange = (e) => {
-    const f = e.target.files[0]; if (!f) return;
-    const r = new FileReader();
-    r.onload = (ev) => { document.getElementById('admImportBox').value = ev.target.result; previewAdminImport(); };
-    r.readAsText(f, 'utf-8');
-  };
-  document.getElementById('admPreviewBtn').onclick = previewAdminImport;
-  document.getElementById('admCommitBtn').onclick = commitAdminImport;
-
-  document.getElementById('admScanDupBtn').onclick = async () => {
-    const rule = document.getElementById('admDupMatchRule').value;
-    const out = document.getElementById('admDupResult');
-    out.innerHTML = '<div class="text-xs text-muted">กำลังสแกน...</div>';
-    try {
-      const res = await AdminApi.scanDups(rule);
-      if (res.extraRows === 0) {
-        out.innerHTML = '<div class="callout callout-ok">ไม่พบคำซ้ำในฐานข้อมูลครับ</div>';
-        return;
-      }
-      const listHtml = res.samples.map((s) => `<li><strong>${esc(s.word)}</strong> (${esc(s.pos)} • ${esc(s.level)}) — ซ้ำ ${s.count} แถว</li>`).join('');
-      out.innerHTML = `<div class="callout">พบ <strong>${res.groups}</strong> คำที่มีซ้ำ (ส่วนเกินทั้งหมด <strong>${res.extraRows}</strong> แถว)<ul style="margin:6px 0 0;padding-left:18px;">${listHtml}</ul></div>`;
-    } catch (err) {
-      if (!handleAuthError(err)) toast('⚠️ ' + err.message);
-    }
-  };
-
-  document.getElementById('admCleanDupBtn').onclick = async () => {
-    const btn = document.getElementById('admCleanDupBtn');
-    if (!admCleanConfirming) {
-      admCleanConfirming = true;
-      btn.textContent = 'กดซ้ำเพื่อยืนยันล้างคำซ้ำ?';
-      admCleanTimer = setTimeout(() => { admCleanConfirming = false; btn.textContent = '🧹 ล้างคำซ้ำ'; }, 3000);
-      return;
-    }
-    admCleanConfirming = false; clearTimeout(admCleanTimer);
-    btn.disabled = true; btn.textContent = 'กำลังล้าง...';
-    try {
-      const rule = document.getElementById('admDupMatchRule').value;
-      const res = await AdminApi.cleanDups(rule);
-      document.getElementById('admDupResult').innerHTML = `<div class="callout callout-ok">ล้างเรียบร้อย: ลบออก <strong>${res.removed}</strong> แถว • คงเหลือ <strong>${res.kept}</strong> คำ • ย้ายประวัติการจำ ${res.remappedProgress} รายการ</div>`;
-      toast(`🧹 ล้างคำซ้ำออก ${res.removed} แถวแล้ว`);
-      await bootstrapApp(false);
-      await renderAdminPanel();
-    } catch (err) {
-      if (!handleAuthError(err)) toast('⚠️ ' + err.message);
-    } finally {
-      btn.disabled = false; btn.textContent = '🧹 ล้างคำซ้ำ';
-    }
-  };
-
-  if (typeof isAdmin === 'function' && isAdmin()) {
-    admLoadWordRequests_(false);
-    refreshGeminiKeyStatus_();
-    renderAutoLogsPanel_();
-  }
-</script>
+      handleAdminAuthError_(err, 'adminDeleteWordRequestWeb');
+      toast('⚠️ ' +
