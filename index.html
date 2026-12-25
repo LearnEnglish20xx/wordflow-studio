@@ -106,7 +106,7 @@
   </div>
 
   <!-- APP SHELL: ซ่อนไว้จนกว่าจะ Login ผ่าน -->
-  <div class="app-shell" style="display:none;">
+  <div id="appShell" class="app-shell" style="display:none;">
     <!-- DESKTOP SIDEBAR -->
     <aside class="sidebar">
       <div class="brand">
@@ -120,6 +120,7 @@
         <button type="button" class="nav-btn active" data-tab="dashboard"><span>🏠</span> หน้าหลัก</button>
         <button type="button" class="nav-btn" data-tab="bank"><span>📚</span> ดิกชันนารี</button>
         <button type="button" class="nav-btn" data-tab="practice"><span>🧠</span> ฝึก &amp; แบบทดสอบ <span class="nav-badge" id="navDueBadge" style="display:none">0</span></button>
+        <button type="button" class="nav-btn" data-tab="community"><span>💬</span> ชุมชนผู้เรียน</button>
         <button type="button" class="nav-btn" data-tab="guide"><span>📖</span> ชนิดคำ &amp; วิธีออกเสียง</button>
         <button type="button" class="nav-btn" data-tab="account"><span>👤</span> บัญชี &amp; ตั้งค่า</button>
         <button type="button" class="nav-btn admin-only" data-tab="admin"><span>🛠️</span> จัดการคลังคำ (Admin)</button>
@@ -158,7 +159,7 @@
                   <span class="badge hero-badge" id="heroWordBadge">คลัง: 0 คำ</span>
                 </div>
                 <h3 style="margin:0 0 6px;font-size:21px;" id="heroGreeting">ยินดีต้อนรับสู่ WordFlow Studio</h3>
-                <p style="margin:0;font-size:13.5px;opacity:0.92;">ค้นหาดิกชันนารีได้ฟรีทุกระดับ เริ่มฝึกจาก A1 แล้วสอบปลดล็อกสู่ C1 พร้อมบันทึกวันเข้าเรียนในบัญชีส่วนตัว</p>
+                <p style="margin:0;font-size:13.5px;opacity:0.92;">ค้นหาดิกชันนารีได้ทุกระดับ เริ่มฝึกจาก A1 แล้วสอบปลดล็อกสู่ C1 พร้อมบันทึกวันเข้าเรียนในบัญชีส่วนตัว</p>
                 <div class="flex-gap mt-3">
                   <button type="button" class="btn btn-white btn-sm" id="heroPlacementBtn">🎯 ทดสอบวัดระดับ (Placement Test)</button>
                   <button type="button" class="btn btn-glass btn-sm" id="heroLoginBtn">👤 จัดการบัญชี</button>
@@ -304,7 +305,31 @@
           <div id="studyStage"></div>
         </section>
 
-        <!-- TAB 4: GUIDE -->
+        <!-- TAB 4: COMMUNITY (Social Feed แบบ Facebook) -->
+        <section id="tab-community" class="tab-panel">
+          <div class="card mb-3">
+            <h3 style="margin:0 0 8px;font-size:16px;">📝 ชวนคุย / ถามคำศัพท์ / แชร์เทคนิค</h3>
+            <form id="commPostForm" class="form-stack">
+              <textarea id="commPostInput" class="textarea" rows="3" maxlength="1000"
+                placeholder="คุณกำลังคิดอะไรอยู่? ลองพิมพ์เป็นภาษาอังกฤษ หรือถามศัพท์เพื่อน ๆ ได้เลย..." required></textarea>
+              <div class="flex-between">
+                <span class="text-xs text-muted">โพสต์จะแสดงให้สมาชิกทุกคนที่ล็อกอินเห็น</span>
+                <button type="submit" class="btn btn-primary btn-sm" id="commPostBtn">โพสต์</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="flex-between mb-2">
+            <strong class="text-sm">📰 ฟีดชุมชนล่าสุด</strong>
+            <button type="button" class="btn btn-secondary btn-sm" id="commRefreshBtn">🔄 รีเฟรชฟีด</button>
+          </div>
+
+          <div id="commFeedList" class="form-stack">
+            <div class="card center text-sm text-muted">กำลังโหลดโพสต์...</div>
+          </div>
+        </section>
+
+        <!-- TAB 5: GUIDE -->
         <section id="tab-guide" class="tab-panel">
           <div class="chips mb-3">
             <button type="button" class="chip active" id="gTab1">🏷️ ประเภทของคำทั้ง 13 แบบ (POS)</button>
@@ -333,7 +358,7 @@
           </div>
         </section>
 
-        <!-- TAB 5: ACCOUNT & SETTINGS -->
+        <!-- TAB 6: ACCOUNT & SETTINGS -->
         <section id="tab-account" class="tab-panel">
           <div class="grid-2">
             <div class="card" id="accGuestCard" style="display:none;">
@@ -413,7 +438,7 @@
           </div>
         </section>
 
-        <!-- TAB 6: ADMIN WORD MANAGER -->
+        <!-- TAB 7: ADMIN WORD MANAGER -->
         <section id="tab-admin" class="tab-panel admin-only">
           <div class="grid-3 mb-3">
             <div class="card kpi-card"><span class="kpi-label">📚 คำศัพท์ทั้งหมด</span><span class="kpi-val" id="admTotalVocab">0</span><span class="kpi-sub">ในแท็บ vocab</span></div>
@@ -599,6 +624,7 @@
       <button type="button" class="bnav-btn active" data-tab="dashboard"><span>🏠</span><span>หน้าหลัก</span></button>
       <button type="button" class="bnav-btn" data-tab="bank"><span>📚</span><span>ดิกฯ</span></button>
       <button type="button" class="bnav-btn" data-tab="practice"><span>🧠</span><span>ฝึกฝน</span><span class="bnav-dot" id="bnavDot" style="display:none"></span></button>
+      <button type="button" class="bnav-btn" data-tab="community"><span>💬</span><span>ชุมชน</span></button>
       <button type="button" class="bnav-btn" data-tab="guide"><span>📖</span><span>คู่มือ</span></button>
       <button type="button" class="bnav-btn" data-tab="account"><span>👤</span><span>บัญชี</span></button>
       <button type="button" class="bnav-btn admin-only" data-tab="admin"><span>🛠️</span><span>แอดมิน</span></button>
@@ -728,7 +754,7 @@
   <script>
     (function initAuthGateDom() {
       const gate = document.getElementById('authGate');
-      const shell = document.querySelector('.app-shell');
+      const shell = document.getElementById('appShell');
       const msgBox = document.getElementById('gateMsg');
       const tabLogin = document.getElementById('gateTabLogin');
       const tabReg = document.getElementById('gateTabReg');
