@@ -1,6 +1,6 @@
 <script>
   // =========================================================
-  // app_core.html — สะพานเรียก Apps Script / API, บัญชีผู้ใช้, UI หลัก, Dashboard
+  // app_core.html — สะพานเรียก Apps Script / API, บัญชีผู้ใช้, UI หลัก, Dashboard (GitHub Pages)
   // =========================================================
   const TOKEN_KEY = 'wf_session_token_v1';
   const GAS_EXEC_URL = 'https://script.google.com/macros/s/AKfycbx0ByfKP5gdeSvfpRd4lVPikv5sRLONRBsG4TWz6N_PIanLw4ubPf3fg0BiEm6wEPoA/exec';
@@ -25,6 +25,22 @@
 
   function readToken_() { try { return localStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return ''; } }
   function saveToken_(t) { try { if (t) localStorage.setItem(TOKEN_KEY, t); else localStorage.removeItem(TOKEN_KEY); } catch (e) {} }
+
+  function setGateStateSafe_(isAuthenticated, errorMsg) {
+    if (typeof window.setAuthGateState === 'function') {
+      window.setAuthGateState(Boolean(isAuthenticated));
+    }
+    const gateMsg = document.getElementById('gateMsg');
+    if (gateMsg) {
+      if (!isAuthenticated && errorMsg) {
+        gateMsg.textContent = errorMsg;
+        gateMsg.style.display = 'block';
+      } else if (isAuthenticated) {
+        gateMsg.textContent = '';
+        gateMsg.style.display = 'none';
+      }
+    }
+  }
 
   function hasGAS_() { return typeof google !== 'undefined' && google.script && google.script.run; }
   function callApi(fnName, ...args) {
@@ -235,11 +251,14 @@
     if (err && /UNAUTHORIZED/i.test(err.message || '')) {
       appState.token = '';
       appState.user = null;
+      appState.vocab = [];
       appState.progress = {};
+      appState.recentDays = [];
+      appState.myRequests = [];
       saveToken_('');
       toast('🔒 เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่อีกครั้ง');
+      setGateStateSafe_(false, 'เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่อีกครั้ง');
       renderAllUI();
-      switchTab('account');
       return true;
     }
     return false;
@@ -314,7 +333,7 @@
     if (!el) return;
     const items = Array.isArray(appState.myRequests) ? appState.myRequests : [];
     if (!items.length) {
-      el.textContent = appState.user ? 'คุณยังไม่เคยส่งคำแนะนำคำศัพท์' : 'เข้าสู่ระบบเพื่อดูสถานะคำแนะนำของคุณ (หรือส่งคำแนะนำได้เลย)';
+      el.textContent = appState.user ? 'คุณยังไม่เคยส่งคำแนะนำคำศัพท์' : 'เข้าสู่ระบบเพื่อดูสถานะคำแนะนำของคุณ';
       return;
     }
     el.innerHTML = items.slice(0, 12).map((r) => {
@@ -331,12 +350,13 @@
   }
 
   async function refreshCommunityFeeds_(showToast) {
+    if (!appState.user) return;
     const recentRes = await Api.getRecentAdded(24);
     if (recentRes && Array.isArray(recentRes.items)) {
       appState.recentAdded = recentRes.items;
     }
 
-    if (appState.token && appState.user) {
+    if (appState.token) {
       try {
         const reqRes = await Api.getMyRequests();
         if (reqRes && Array.isArray(reqRes.items)) {
@@ -355,6 +375,10 @@
   }
 
   function switchTab(tab) {
+    if (!appState.user) {
+      setGateStateSafe_(false);
+      return;
+    }
     if (tab === 'admin' && !isAdmin()) {
       toast('🚫 เฉพาะผู้ดูแลระบบ (Admin) เท่านั้น');
       tab = 'dashboard';
@@ -430,7 +454,7 @@
     const su = document.getElementById('sidebarUserText');
     const sl = document.getElementById('sidebarLevelText');
     const sw = document.getElementById('sidebarWordCount');
-    if (su) su.textContent = u ? `${isAdmin() ? '🛡️' : '👤'} ${u.displayName} (@${u.username})` : '👤 ผู้เยี่ยมชม (ยังไม่เข้าสู่ระบบ)';
+    if (su) su.textContent = u ? `${isAdmin() ? '🛡️' : '👤'} ${u.displayName} (@${u.username})` : '👤 ยังไม่เข้าสู่ระบบ';
     if (sl) sl.textContent = `ระดับปลดล็อก: ${unlocked}`;
     if (sw) sw.textContent = `คลังคำศัพท์: ${totalVocab.toLocaleString()} คำ`;
 
@@ -487,7 +511,7 @@
         ).join('');
       } else {
         attNote.textContent = 'เข้าสู่ระบบเพื่อบันทึกวันเข้าใช้งานอัตโนมัติ';
-        strip.innerHTML = '<div class="text-xs text-muted" style="grid-column:1/-1;">ยังไม่มีประวัติการเข้าเรียน — สมัครหรือเข้าสู่ระบบเพื่อเริ่มนับวันครับ</div>';
+        strip.innerHTML = '<div class="text-xs text-muted" style="grid-column:1/-1;">ยังไม่มีประวัติการเข้าเรียน</div>';
       }
     }
 
@@ -524,6 +548,8 @@
     syncPrefsUI();
     renderAccountPanel();
     renderDashboard();
+    setGateStateSafe_(Boolean(appState.user));
+    if (!appState.user) return;
     renderRecentAddedVocab_();
     renderMyWordRequests_();
     if (typeof renderBank === 'function') renderBank();
@@ -533,35 +559,56 @@
 
   async function bootstrapApp(showToast) {
     appState.token = readToken_();
+    if (!appState.token) {
+      appState.user = null;
+      appState.vocab = [];
+      appState.progress = {};
+      appState.recentDays = [];
+      setGateStateSafe_(false);
+      renderAllUI();
+      return;
+    }
+
     try {
       const data = await Api.bootstrap();
-      if (!data.ok) {
-        toast('⚠️ ' + (data.message || 'ฐานข้อมูลยังไม่พร้อม'));
+      if (!data || !data.ok) {
+        appState.token = '';
+        appState.user = null;
+        saveToken_('');
+        setGateStateSafe_(false, (data && data.message) || 'กรุณาเข้าสู่ระบบ');
+        renderAllUI();
         return;
       }
-      if (data.sessionExpired) {
+      if (data.sessionExpired || !data.user) {
         appState.token = '';
+        appState.user = null;
+        appState.vocab = [];
+        appState.progress = {};
         saveToken_('');
+        setGateStateSafe_(false, 'เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่');
+        renderAllUI();
+        return;
       }
       appState.vocab = Array.isArray(data.vocab) ? data.vocab : [];
-      appState.user = data.user || null;
+      appState.user = data.user;
       appState.progress = data.progress || {};
       appState.recentDays = data.recentDays || [];
       if (data.unlockConfig) appState.unlockConfig = data.unlockConfig;
-      if (appState.user) {
-        appState.prefs = {
-          accent: appState.user.accent || 'en-US',
-          speed: appState.user.speed || 0.95,
-          theme: appState.user.theme || 'light',
-          autoPlay: Boolean(appState.user.autoPlay),
-          dailyGoal: appState.user.dailyGoal || 20
-        };
-      }
+      appState.prefs = {
+        accent: appState.user.accent || 'en-US',
+        speed: appState.user.speed || 0.95,
+        theme: appState.user.theme || 'light',
+        autoPlay: Boolean(appState.user.autoPlay),
+        dailyGoal: appState.user.dailyGoal || 20
+      };
       if (!isLevelUnlocked(currentStudyLevel)) currentStudyLevel = 'A1';
+      setGateStateSafe_(true);
       if (showToast) toast(`✅ โหลดคำศัพท์ ${appState.vocab.length} คำเรียบร้อย`);
       refreshCommunityFeeds_(false);
     } catch (err) {
-      toast('⚠️ ' + err.message);
+      if (!handleAuthError(err)) {
+        setGateStateSafe_(false, err.message || 'ตรวจสอบบัญชีไม่สำเร็จ');
+      }
     }
     renderAllUI();
   }
@@ -605,24 +652,33 @@
   bindId_('loginForm', 'onsubmit', async (e) => {
     e.preventDefault();
     const btn = document.getElementById('liBtn');
+    const gateBtn = document.getElementById('gateLiBtn');
     if (btn) { btn.disabled = true; btn.textContent = 'กำลังตรวจสอบ...'; }
+    if (gateBtn) { gateBtn.disabled = true; gateBtn.textContent = 'กำลังตรวจสอบ...'; }
     try {
       const res = await Api.login(document.getElementById('liUser').value, document.getElementById('liPw').value);
       appState.token = res.token; saveToken_(res.token);
       document.getElementById('liPw').value = '';
+      const gatePw = document.getElementById('gateLiPw');
+      if (gatePw) gatePw.value = '';
+      setGateStateSafe_(true);
       toast(`✅ ยินดีต้อนรับกลับมาคุณ ${res.user.displayName}`);
       await bootstrapApp(false);
       switchTab('dashboard');
     } catch (err) {
+      setGateStateSafe_(false, err.message || 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง');
       toast('⚠️ ' + err.message);
     } finally {
       if (btn) { btn.disabled = false; btn.textContent = '🔐 เข้าสู่ระบบ'; }
+      if (gateBtn) { gateBtn.disabled = false; gateBtn.textContent = '🔐 เข้าสู่ระบบ'; }
     }
   });
   bindId_('regForm', 'onsubmit', async (e) => {
     e.preventDefault();
     const btn = document.getElementById('rgBtn');
+    const gateBtn = document.getElementById('gateRgBtn');
     if (btn) { btn.disabled = true; btn.textContent = 'กำลังสร้างบัญชี...'; }
+    if (gateBtn) { gateBtn.disabled = true; gateBtn.textContent = 'กำลังสร้างบัญชี...'; }
     try {
       const res = await Api.register(
         document.getElementById('rgUser').value,
@@ -631,20 +687,26 @@
       );
       appState.token = res.token; saveToken_(res.token);
       document.getElementById('rgPw').value = '';
+      const gatePw = document.getElementById('gateRgPw');
+      if (gatePw) gatePw.value = '';
+      setGateStateSafe_(true);
       toast('🎉 สมัครสมาชิกสำเร็จ! เริ่มเรียน A1 ได้เลย');
       await bootstrapApp(false);
       switchTab('dashboard');
     } catch (err) {
+      setGateStateSafe_(false, err.message || 'สมัครสมาชิกไม่สำเร็จ');
       toast('⚠️ ' + err.message);
     } finally {
       if (btn) { btn.disabled = false; btn.textContent = '✨ สร้างบัญชีผู้เรียน'; }
+      if (gateBtn) { gateBtn.disabled = false; gateBtn.textContent = '✨ สร้างบัญชีผู้เรียน'; }
     }
   });
   bindId_('logoutBtn', 'onclick', async () => {
+    setGateStateSafe_(false);
     try { await Api.logout(); } catch (e) {}
-    appState.token = ''; appState.user = null; appState.progress = {}; appState.recentDays = []; appState.myRequests = [];
+    appState.token = ''; appState.user = null; appState.vocab = []; appState.progress = {}; appState.recentDays = []; appState.myRequests = [];
     saveToken_(''); currentStudyLevel = 'A1';
-    if (activeTab === 'admin') switchTab('dashboard');
+    activeTab = 'dashboard';
     toast('🚪 ออกจากระบบเรียบร้อย');
     renderAllUI();
   });
@@ -791,4 +853,8 @@
     if (wfInstallBtn) wfInstallBtn.style.display = 'none';
     toast('ติดตั้ง WordFlow Studio เรียบร้อยแล้ว');
   });
+
+  // เนื่องจาก bundle ถูกแทรกหลัง DOMContentLoaded แล้ว ให้เรียกตรวจสอบทันที
+  setGateStateSafe_(false);
+  bootstrapApp(false);
 </script>
